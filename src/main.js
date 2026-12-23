@@ -18,7 +18,7 @@ function costText(cost) {
 }
 function effectBlock(label, text) {
   if (!text) return "";
-  return `<div class="effect-line"><b>${escapeHtml(label)}</b><p>${escapeHtml(text)}</p></div>`;
+  return `<div class="effect-line"><b>${escapeHtml(label)}</b><p class="effect-original"><span>効果原文（英語）</span>${escapeHtml(text)}</p></div>`;
 }
 function renderCards() {
   content.innerHTML = `
