@@ -110,6 +110,38 @@ function renderCards() {
     addMechanics(data.tools, "tool");
     addMechanics(data.stadiums, "stadium");
     addMechanics(data.fossils, "fossil");
+    // duplicate_ids で同一性能と明示され、性能情報も一致するカードだけを統合する。
+    const parent = new Map([...mechanics.keys()].map(id => [id, id]));
+    const findRoot = id => {
+      let root = id;
+      while (parent.has(root) && parent.get(root) !== root) root = parent.get(root);
+      let current = id;
+      while (parent.has(current) && parent.get(current) !== current) {
+        const next = parent.get(current); parent.set(current, root); current = next;
+      }
+      return root;
+    };
+    const performanceKey = card => JSON.stringify({
+      kind: card.kind, hp: card.hp, type: card.type, stage: card.stage,
+      evolves_from: card.evolves_from, weakness: card.weakness, retreat: card.retreat,
+      attacks: card.attacks || [], abilities: card.abilities || [], effect: card.effect || ""
+    });
+    const unionSamePerformance = (a, b) => {
+      const left = mechanics.get(a), right = mechanics.get(b);
+      if (!left || !right || performanceKey(left) !== performanceKey(right)) return;
+      const ra = findRoot(a), rb = findRoot(b);
+      if (ra !== rb) { const root = ra < rb ? ra : rb; parent.set(ra, root); parent.set(rb, root); }
+    };
+    mechanics.forEach((card, id) => {
+      (Array.isArray(card.duplicate_ids) ? card.duplicate_ids : []).forEach(other => {
+        const otherId = String(other).toUpperCase();
+        if (otherId !== id) unionSamePerformance(id, otherId);
+      });
+    });
+    const duplicateGroupSizes = new Map();
+    mechanics.forEach((card, id) => {
+      const root = findRoot(id); duplicateGroupSizes.set(root, (duplicateGroupSizes.get(root) || 0) + 1);
+    });
     const setNames = new Map();
     Object.values(data.sets).flat().forEach(s => setNames.set(s.code, s.name?.ja || s.name || s.code));
     const grouped = new Map();
@@ -117,8 +149,10 @@ function renderCards() {
       const id = normalizeId(card);
       const detail = extraById.get(id) || {};
       const mechanic = mechanics.get(id) || {};
-      const duplicateIds = Array.isArray(mechanic.duplicate_ids) && mechanic.duplicate_ids.length ? mechanic.duplicate_ids.slice().sort() : [id];
-      const groupKey = duplicateIds.join("|");
+      const duplicateRoot = mechanics.has(id) ? findRoot(id) : id;
+      const groupKey = mechanics.has(id) && (duplicateGroupSizes.get(duplicateRoot) || 0) > 1
+        ? "same-performance:" + duplicateRoot
+        : "single:" + id;
       const type = mechanic.kind || (detail.type === "pokemon" ? "pokemon" : detail.type === "trainer" ? "trainer" : "unknown");
       const categoryName = ({pokemon:"ポケモン",item:"グッズ",supporter:"サポート",tool:"ポケモンのどうぐ",stadium:"スタジアム",fossil:"化石",trainer:"トレーナーズ（詳細未照合）",unknown:"その他"})[type];
       const enriched = {
@@ -159,9 +193,10 @@ function renderCards() {
       missingBySet.set(code, (missingBySet.get(code) || 0) + 1);
     });
     const missingRows = [...missingBySet.entries()].sort((a,b) => a[0].localeCompare(b[0], "ja"));
-    coverageReport.innerHTML = `<p>カード一覧：${basic.length.toLocaleString()}枚</p><p>効果データ照合済み：${matched.toLocaleString()}枚</p><p class="effect-missing">効果データ未照合：${(basic.length-matched).toLocaleString()}枚</p><p>効果データの元データは2026年5月29日生成分です。新しい収録弾が含まれない可能性があります。</p>${missingRows.length ? `<p><b>未照合カードの収録弾別件数</b></p><ul>${missingRows.map(([code,count]) => `<li>${escapeHtml(setNames.get(code) || code)}（${escapeHtml(code)}）：${count}枚</li>`).join("")}</ul>` : "<p>カードIDの未照合はありません。</p>"}`;
+    const mergedPrints = basic.length - allCards.length;
+    coverageReport.innerHTML = `<p>カタログ収録：${basic.length.toLocaleString()}件（レアリティ・再録を含む）</p><p>一覧表示：${allCards.length.toLocaleString()}種類</p><p>同一性能として統合：${mergedPrints.toLocaleString()}件</p><p>効果データ照合済み：${matched.toLocaleString()}件</p><p class="effect-missing">効果データ未照合：${(basic.length-matched).toLocaleString()}件</p><p>統合は duplicate_ids で同一性能が確認でき、ワザ・特性・効果などの性能情報も一致したカードに限定しています。未照合カードは誤統合を避けるため個別表示です。</p><p>効果データの元データは2026年5月29日生成分です。新しい収録弾が含まれない可能性があります。</p>${missingRows.length ? `<p><b>未照合カードの収録弾別件数</b></p><ul>${missingRows.map(([code,count]) => `<li>${escapeHtml(setNames.get(code) || code)}（${escapeHtml(code)}）：${count}件</li>`).join("")}</ul>` : "<p>カードIDの未照合はありません。</p>"}`;
     draw();
-    status.textContent += ` · 効果データ照合 ${matched.toLocaleString()} / ${basic.length.toLocaleString()} 枚`;
+    status.textContent += ` · 効果データ照合 ${matched.toLocaleString()} / ${basic.length.toLocaleString()} 件 · 同一性能を ${mergedPrints.toLocaleString()} 件統合`;
     if (missingRows.length) status.textContent += ` · 未照合 ${basic.length-matched} 枚`;
   }).catch(error => {
     status.textContent = "カードデータを取得できませんでした。通信環境を確認して再読み込みしてください。";
