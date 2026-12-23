@@ -343,7 +343,7 @@ function renderDecks() {
   }))];
   decks.forEach(deck=>{
     if(!Array.isArray(deck.energyTypes))deck.energyTypes=inferEnergyTypes(deck);
-    deck.energyTypes=deck.energyTypes.filter(type=>ENERGY_TYPES.includes(type));
+    deck.energyTypes=deck.energyTypes.filter(type=>ENERGY_TYPES.includes(type)).slice(0,3);
   });
   let selected = decks[0]?.id || null;
   let searchText = "";
@@ -351,7 +351,7 @@ function renderDecks() {
   const count = deck => deck.cards.reduce((n,x)=>n+x.count,0);
   const draw = () => {
     const deck = decks.find(x=>x.id===selected);
-    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><div><button class="subtle-button" id="deck-rename">名前変更</button> <button class="subtle-button" id="deck-delete">削除</button></div></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><section class="deck-energy-settings"><h3>使用するエネルギー</h3><p class="muted">このデッキのエネルギーゾーンに出すタイプを選択してください。</p><div id="deck-energy-options" class="deck-energy-options"></div></section><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
+    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><div><button class="subtle-button" id="deck-rename">名前変更</button> <button class="subtle-button" id="deck-delete">削除</button></div></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><section class="deck-energy-settings"><h3>使用するエネルギー</h3><p class="muted">このデッキのエネルギーゾーンに出すタイプを1〜3種類選択してください。</p><div id="deck-energy-options" class="deck-energy-options"></div></section><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
     const list=content.querySelector("#deck-list");
     decks.forEach(d=>{
       const b=document.createElement("button"); b.className="deck-list-item"; b.textContent=d.name+" · "+count(d)+"/20枚";
@@ -368,7 +368,9 @@ function renderDecks() {
       checkbox.checked=!!deck?.energyTypes.includes(type); checkbox.disabled=!deck;
       checkbox.addEventListener("change",()=>{
         if(!deck)return;
-        deck.energyTypes=ENERGY_TYPES.filter(value=>[...energyOptions.querySelectorAll("input:checked")].some(input=>input.value===value));
+        const checked=[...energyOptions.querySelectorAll("input:checked")];
+        if(checked.length>3){checkbox.checked=false;return;}
+        deck.energyTypes=ENERGY_TYPES.filter(value=>checked.some(input=>input.value===value));
         save();
       });
       label.append(checkbox,document.createTextNode(type)); energyOptions.append(label);
@@ -440,6 +442,8 @@ function renderBattle() {
     if(deckSize(d)!==20) issues.push("合計20枚ではありません");
     if(d.cards.some(c=>!c||typeof c.cardId!=="string"||!Number.isInteger(c.count)||c.count<1||c.count>2)) issues.push("カード枚数の設定に不備があります");
     if(new Set(d.cards.map(c=>c.cardId)).size!==d.cards.length) issues.push("同じカードが重複登録されています");
+    if(!Array.isArray(d.energyTypes)||d.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)).length<1) issues.push("エネルギータイプを1種類以上選択してください");
+    if(Array.isArray(d.energyTypes)&&d.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)).length>3) issues.push("エネルギータイプは最大3種類です");
     return issues;
   };
   const complete=decks.filter(d=>deckIssues(d).length===0);
@@ -504,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},activeEnergy:[],benchEnergy:bench.map(()=>[])};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,activeEnergy:[],benchEnergy:bench.map(()=>[])};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -514,19 +518,18 @@ function renderBattle() {
       match.log.push(player.deckName+"：カードを1枚引きました。"); return drawn;
     };
     const beginEnergyTurn=(player,playerIndex)=>{
+      player.attachedThisTurn=false;
       if(match.turn===1 && playerIndex===match.firstPlayer){
         match.log.push(player.deckName+"：先攻の最初のターンのためエネルギーは発生しません。");
         return;
       }
+      // 未使用エネルギーが残っている場合は保持し、新しいエネルギーを重ねない。
       if(player.energyZone.available===null){
         player.energyZone.available=player.energyZone.next;
         player.energyZone.next=player.energyTypes.length?player.energyTypes[Math.floor(Math.random()*player.energyTypes.length)]:null;
       }
       if(player.energyZone.available!==null){
-        const energy=player.energyZone.available;
-        player.activeEnergy.push(energy);
-        player.energyZone.available=null;
-        match.log.push(player.deckName+"："+energy+"エネルギーをバトル場のポケモンに付けました。");
+        match.log.push(player.deckName+"："+player.energyZone.available+"エネルギーがエネルギーゾーンにあります。");
       }else{
         match.log.push(player.deckName+"：エネルギーゾーンに設定できるエネルギータイプがありません。");
       }
@@ -542,12 +545,30 @@ function renderBattle() {
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
     const renderBoard=()=>{
-      board.innerHTML="<h2>対戦状況</h2><p class=\\"battle-turn-order\\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>"<div class=\\"battle-player-state\\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(match.currentPlayer===index?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\\"muted\\">エネルギータイプ："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ バトル場のエネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><div class=\\"battle-placement\\"><div><strong>バトル場</strong><span class=\\"battle-hand-card battle-active-card\\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\\"battle-hand\\">"+(player.bench.length?player.bench.map((id,i)=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>").join(""):"<span class=\\"muted\\">なし</span>")+"</div></div></div><p><strong>手札</strong></p><div class=\\"battle-hand\\">"+player.hand.map(id=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\\"muted\\">ポイント："+player.points+"</p></div>").join("")+"<div class=\\"battle-actions\\"><button id=\\"battle-next-turn\\" class=\\"primary-button\\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\\"battle-log\\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\\"data-note\\">エネルギーゾーン・ターンごとのエネルギー生成・バトル場への自動付与を実装済みです。ワザ・ダメージ・CPUの高度な行動判断はまだ未実装です。</p>";
+      board.innerHTML="<h2>対戦状況</h2><p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>{
+        const isCurrent=match.currentPlayer===index;
+        const canAttach=isCurrent&&player.energyZone.available!==null&&!player.attachedThisTurn;
+        const activeButton=canAttach?"<button class=\"subtle-button\" data-energy-target=\"active\" data-player-index=\""+index+"\">"+player.energyZone.available+"をバトル場につける</button>":"";
+        const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")).join(""):"<span class='muted'>なし</span>";
+        return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p>"+activeButton+"</div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
+      }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギーの生成・次回タイプ表示・手動付与（1ターン1回）を実装済みです。ワザ・ダメージ・CPUの高度な行動判断はまだ未実装です。</p>";
+      board.querySelectorAll("[data-energy-target]").forEach(button=>button.addEventListener("click",()=>{
+        const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
+        if(playerIndex!==match.currentPlayer||player.attachedThisTurn||player.energyZone.available===null)return;
+        const energy=player.energyZone.available;
+        if(button.dataset.energyTarget==="active"){player.activeEnergy.push(energy);match.log.push(player.deckName+"："+energy+"エネルギーをバトル場につけました。");}
+        else{const benchIndex=Number(button.dataset.benchIndex);if(!Number.isInteger(benchIndex)||!player.benchEnergy[benchIndex])return;player.benchEnergy[benchIndex].push(energy);match.log.push(player.deckName+"："+energy+"エネルギーをベンチの"+cardLabel(player.bench[benchIndex])+"につけました。");}
+        player.energyZone.available=null;player.attachedThisTurn=true;
+        try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
+        renderBoard();
+      }));
       board.querySelector("#battle-next-turn").addEventListener("click",()=>{
-        match.currentPlayer=1-match.currentPlayer; match.turn++;
-        drawOne(match.players[match.currentPlayer]);
-        beginEnergyTurn(match.players[match.currentPlayer],match.currentPlayer);
-        try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}
+        match.currentPlayer=1-match.currentPlayer;match.turn++;
+        drawOne(match.players[match.currentPlayer]);beginEnergyTurn(match.players[match.currentPlayer],match.currentPlayer);
+        try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
+        renderBoard();
+      });
+    };    try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}
         catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       });
