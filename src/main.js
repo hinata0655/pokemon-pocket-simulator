@@ -407,6 +407,7 @@ function renderDecks() {
 
 
 function renderBattle() {
+  if (!allCards.length) { content.innerHTML = '<div class="catalog-status">カードデータを読み込んでいます…</div>'; renderCards(renderBattle); return; }
   let decks=[];
   try {
     const stored=JSON.parse(localStorage.getItem("pokemon-pocket-simulator-decks-v1")||"[]");
@@ -444,18 +445,41 @@ function renderBattle() {
     if(da.id===db.id){status.textContent="異なるデッキを2つ選択してください。";return;}
     const issuesA=deckIssues(da), issuesB=deckIssues(db);
     if(issuesA.length||issuesB.length){status.textContent="両方のデッキを確認してください。20枚・同じカードは最大2枚が条件です。";return;}
-    const makePlayer=deck=>{
-      const cards=deck.cards.flatMap(item=>Array.from({length:item.count},()=>item.cardId));
+    const isBasicPokemon=id=>{
+      const card=allCards.find(item=>item.id===id);
+      return !!card && card.category==="ポケモン" && ["basic","たね"].includes(String(card.stage||"").trim().toLowerCase());
+    };
+    const hasBasicPokemon=deck=>deck.cards.some(item=>item.count>0&&isBasicPokemon(item.cardId));
+    if(!hasBasicPokemon(da)||!hasBasicPokemon(db)){status.textContent="両方のデッキに、たねポケモンを少なくとも1枚入れてください。";return;}
+    const shuffle=cards=>{
       for(let i=cards.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]];}
-      const hand=cards.splice(0,5);
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active:null,bench:[],discard:[],points:0};
+      return cards;
+    };
+    const makePlayer=deck=>{
+      const cards=shuffle(deck.cards.flatMap(item=>Array.from({length:item.count},()=>item.cardId)));
+      let hand=[],mulligans=0;
+      // たねポケモンが初期手札に入るまで、手札を山札に戻して引き直す。
+      do {
+        hand=cards.splice(0,5);
+        if(hand.some(isBasicPokemon))break;
+        cards.push(...hand);
+        shuffle(cards);
+        mulligans++;
+      } while(mulligans<1000);
+      // 極端な乱数偏りでも、たねポケモンを含む5枚を必ず確保する。
+      if(!hand.some(isBasicPokemon)){
+        const basicIndex=cards.findIndex(isBasicPokemon);
+        const basic=cards.splice(basicIndex,1)[0];
+        hand=[basic,...cards.splice(0,4)];
+      }
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active:null,bench:[],discard:[],points:0,mulligans};
     };
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"opening-hand",turn:0,currentPlayer:null,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
     try{
       localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:match.createdAt}));
       localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));
     }catch{status.textContent="対戦データを保存できませんでした。ブラウザの保存設定を確認してください。";return;}
-    status.textContent="初期手札を生成しました。CPU 1・CPU 2ともに5枚です。";
+    status.textContent="初期手札を生成しました。CPU 1・CPU 2ともに、たねポケモンを含む5枚です。";
     const board=content.querySelector("#battle-board");
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
