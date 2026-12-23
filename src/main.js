@@ -482,7 +482,12 @@ function renderBattle() {
         if(nextIndex<0)break;
         bench.push(hand.splice(nextIndex,1)[0]);
       }
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans};
+      const energyTypes=[...new Set(deck.cards.flatMap(item=>{
+        const card=allCards.find(c=>c.id===item.cardId);
+        const type=card?.element;
+        return ["草","炎","水","雷","超","闘","悪","鋼"].includes(type)?[type]:[];
+      }))].slice(0,3);
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},activeEnergy:[],benchEnergy:bench.map(()=>[])};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -491,7 +496,26 @@ function renderBattle() {
       const drawn=player.deck.shift(); player.hand.push(drawn);
       match.log.push(player.deckName+"：カードを1枚引きました。"); return drawn;
     };
+    const beginEnergyTurn=(player,playerIndex)=>{
+      if(match.turn===1 && playerIndex===match.firstPlayer){
+        match.log.push(player.deckName+"：先攻の最初のターンのためエネルギーは発生しません。");
+        return;
+      }
+      if(player.energyZone.available===null){
+        player.energyZone.available=player.energyZone.next;
+        player.energyZone.next=player.energyTypes.length?player.energyTypes[Math.floor(Math.random()*player.energyTypes.length)]:null;
+      }
+      if(player.energyZone.available!==null){
+        const energy=player.energyZone.available;
+        player.activeEnergy.push(energy);
+        player.energyZone.available=null;
+        match.log.push(player.deckName+"："+energy+"エネルギーをバトル場のポケモンに付けました。");
+      }else{
+        match.log.push(player.deckName+"：エネルギーゾーンに設定できるエネルギータイプがありません。");
+      }
+    };
     drawOne(match.players[match.currentPlayer]);
+    beginEnergyTurn(match.players[match.currentPlayer],match.currentPlayer);
     try{
       localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:match.createdAt}));
       localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));
@@ -501,10 +525,11 @@ function renderBattle() {
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
     const renderBoard=()=>{
-      board.innerHTML="<h2>対戦状況</h2><p class=\\"battle-turn-order\\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>"<div class=\\"battle-player-state\\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(match.currentPlayer===index?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\\"battle-placement\\"><div><strong>バトル場</strong><span class=\\"battle-hand-card battle-active-card\\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\\"battle-hand\\">"+(player.bench.length?player.bench.map(id=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"</span>").join(""):"<span class=\\"muted\\">なし</span>")+"</div></div></div><p><strong>手札</strong></p><div class=\\"battle-hand\\">"+player.hand.map(id=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\\"muted\\">ポイント："+player.points+"</p></div>").join("")+"<div class=\\"battle-actions\\"><button id=\\"battle-next-turn\\" class=\\"primary-button\\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\\"battle-log\\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\\"data-note\\">現在はターン交代とドローを実装しています。ワザ・エネルギー・CPUの行動判断はまだ未実装です。</p>";
+      board.innerHTML="<h2>対戦状況</h2><p class=\\"battle-turn-order\\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>"<div class=\\"battle-player-state\\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(match.currentPlayer===index?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\\"muted\\">エネルギータイプ："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ バトル場のエネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><div class=\\"battle-placement\\"><div><strong>バトル場</strong><span class=\\"battle-hand-card battle-active-card\\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\\"battle-hand\\">"+(player.bench.length?player.bench.map((id,i)=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>").join(""):"<span class=\\"muted\\">なし</span>")+"</div></div></div><p><strong>手札</strong></p><div class=\\"battle-hand\\">"+player.hand.map(id=>"<span class=\\"battle-hand-card\\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\\"muted\\">ポイント："+player.points+"</p></div>").join("")+"<div class=\\"battle-actions\\"><button id=\\"battle-next-turn\\" class=\\"primary-button\\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\\"battle-log\\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\\"data-note\\">エネルギーゾーン・ターンごとのエネルギー生成・バトル場への自動付与を実装済みです。ワザ・ダメージ・CPUの高度な行動判断はまだ未実装です。</p>";
       board.querySelector("#battle-next-turn").addEventListener("click",()=>{
         match.currentPlayer=1-match.currentPlayer; match.turn++;
         drawOne(match.players[match.currentPlayer]);
+        beginEnergyTurn(match.players[match.currentPlayer],match.currentPlayer);
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}
         catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
