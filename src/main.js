@@ -2,7 +2,7 @@ const content = document.querySelector("#content");
 const DATA_ROOT = "https://raw.githubusercontent.com/R4PH1/PTCGP-Data/main";
 let allCards = [];
 const pageInfo = {
-  decks: ["デッキ管理", "カード一覧の基礎データが整ったら、デッキ作成機能を追加します。"],
+  decks: ["デッキ管理", "20枚デッキを作成・保存できます。"],
   battle: ["対戦", "デッキ管理の完成後、対戦エンジンを追加します。"],
   history: ["対戦履歴", "対戦結果と連動する履歴機能を追加します。"]
 };
@@ -30,7 +30,7 @@ function effectBlock(label, text) {
   if (!text) return "";
   return `<div class="effect-line"><b>${escapeHtml(label)}</b><p class="effect-original"><span>効果原文（英語）</span>${escapeHtml(text)}</p></div>`;
 }
-function renderCards() {
+function renderCards(onLoaded) {
   content.innerHTML = `
     <div class="page-intro"><p class="eyebrow">CARD DATABASE</p><h1>カード一覧</h1>
     <p class="muted">カード名・収録パック・HP・弱点・ワザ・特性・トレーナーズの効果を確認できます。同じ性能の再録・レアリティ違いはまとめて表示します。</p></div>
@@ -317,11 +317,85 @@ function renderCards() {
     draw();
     status.textContent += ` · 効果データ照合 ${matched.toLocaleString()} / ${basic.length.toLocaleString()} 件 · 同一性能を ${mergedPrints.toLocaleString()} 件統合`;
     if (missingRows.length) status.textContent += ` · 未照合 ${basic.length-matched} 枚`;
+    if (typeof onLoaded === "function") onLoaded();
   }).catch(error => {
     status.textContent = "カードデータを取得できませんでした。通信環境を確認して再読み込みしてください。";
     console.error(error);
   });
 }
+
+const DECK_KEY = "pokemon-pocket-simulator-decks-v1";
+function renderDecks() {
+  if (!allCards.length) {
+    content.innerHTML = '<div class="catalog-status">カードデータを読み込んでいます…</div>';
+    renderCards(renderDecks);
+    return;
+  }
+  let decks = [];
+  try { decks = JSON.parse(localStorage.getItem(DECK_KEY) || "[]"); } catch {}
+  let selected = decks[0]?.id || null;
+  let searchText = "";
+  const save = () => localStorage.setItem(DECK_KEY, JSON.stringify(decks));
+  const count = deck => deck.cards.reduce((n,x)=>n+x.count,0);
+  const draw = () => {
+    const deck = decks.find(x=>x.id===selected);
+    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><button class="subtle-button" id="deck-delete">削除</button></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
+    const list=content.querySelector("#deck-list");
+    decks.forEach(d=>{
+      const b=document.createElement("button"); b.className="deck-list-item"; b.textContent=d.name+" · "+count(d)+"/20枚";
+      b.onclick=()=>{selected=d.id;draw();}; list.append(b);
+    });
+    const title=content.querySelector("#deck-title"), selectedBox=content.querySelector("#deck-selected");
+    const total=deck?count(deck):0;
+    title.textContent=deck?deck.name:"デッキ未選択";
+    content.querySelector("#deck-count").textContent=deck?total+" / 20 枚":"新規作成してください";
+    content.querySelector("#deck-progress").style.width=(total/20*100)+"%";
+    if(deck) deck.cards.forEach(item=>{
+      const card=allCards.find(x=>x.id===item.cardId); if(!card)return;
+      const row=document.createElement("div"); row.className="deck-card-row";
+      const info=document.createElement("div"); info.innerHTML="<b>"+escapeHtml(card.name)+"</b><small>"+escapeHtml(card.category)+"</small>";
+      const actions=document.createElement("div"); actions.className="deck-card-actions";
+      const minus=document.createElement("button"); minus.textContent="−"; minus.onclick=()=>change(item.cardId,-1);
+      const qty=document.createElement("strong"); qty.textContent=String(item.count);
+      const plus=document.createElement("button"); plus.textContent="＋"; plus.onclick=()=>change(item.cardId,1);
+      actions.append(minus,qty,plus); row.append(info,actions); selectedBox.append(row);
+    });
+    if(deck && !deck.cards.length) selectedBox.textContent="カードを追加してください。";
+    content.querySelector("#deck-new").onclick=()=>{
+      const name=prompt("デッキ名を入力してください","デッキ"+(decks.length+1));
+      if(!name?.trim())return;
+      const d={id:"deck-"+Date.now(),name:name.trim(),cards:[]}; decks.push(d); selected=d.id; save(); draw();
+    };
+    content.querySelector("#deck-delete").onclick=()=>{
+      if(!deck || !confirm("このデッキを削除しますか？"))return;
+      decks=decks.filter(x=>x.id!==selected); selected=decks[0]?.id||null; save(); draw();
+    };
+    const search=content.querySelector("#deck-search"); search.value=searchText;
+    const results=content.querySelector("#deck-results");
+    const showCards=()=>{
+      searchText=search.value;
+      results.innerHTML="";
+      allCards.filter(x=>!searchText || (x.name+" "+x.id+" "+x.setName).toLocaleLowerCase("ja").includes(searchText.toLocaleLowerCase("ja"))).slice(0,80).forEach(card=>{
+        const row=document.createElement("div"); row.className="deck-card-option";
+        const info=document.createElement("div"); info.innerHTML="<b>"+escapeHtml(card.name)+"</b><small>"+escapeHtml(card.category)+" · "+escapeHtml(card.setName||card.set)+"</small>";
+        const btn=document.createElement("button"); btn.textContent="追加";
+        const item=deck?.cards.find(x=>x.cardId===card.id);
+        if(!deck || total>=20 || (item?.count||0)>=2)btn.disabled=true;
+        btn.onclick=()=>{let target=deck.cards.find(x=>x.cardId===card.id);if(target)target.count++;else deck.cards.push({cardId:card.id,count:1});save();draw();};
+        row.append(info,btn);results.append(row);
+      });
+    };
+    search.addEventListener("input",showCards); showCards();
+    function change(cardId,delta){
+      const item=deck.cards.find(x=>x.cardId===cardId);if(!item)return;
+      if(delta>0 && (item.count>=2 || count(deck)>=20))return;
+      item.count+=delta;if(item.count<=0)deck.cards=deck.cards.filter(x=>x!==item);
+      save();draw();
+    }
+  };
+  draw();
+}
+
 document.querySelectorAll(".nav-item").forEach(button => {
   button.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach(item => item.classList.remove("active"));
@@ -329,6 +403,7 @@ document.querySelectorAll(".nav-item").forEach(button => {
     const page = button.dataset.page;
     if (page === "home") { location.reload(); return; }
     if (page === "cards") { renderCards(); return; }
+    if (page === "decks") { renderDecks(); return; }
     const [title, description] = pageInfo[page];
     content.innerHTML = `<div class="welcome-card"><p class="eyebrow">UNDER DEVELOPMENT</p><h1>${title}</h1><p class="muted">${description}</p><div class="status-row"><span class="status-dot"></span> 開発予定</div></div>`;
   });
