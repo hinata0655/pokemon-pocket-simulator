@@ -484,16 +484,17 @@ function renderBattle() {
       }
       return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans};
     };
-    const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"ready",turn:0,currentPlayer:null,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
+    const firstPlayer=Math.random()<0.5?0:1;
+    const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"ready",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
     try{
       localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:match.createdAt}));
       localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));
     }catch{status.textContent="対戦データを保存できませんでした。ブラウザの保存設定を確認してください。";return;}
-    status.textContent="初期配置が完了しました。両CPUのバトル場とベンチを準備しました。";
+    status.textContent="初期配置が完了しました。先攻はCPU "+(match.firstPlayer+1)+"、後攻はCPU "+(match.secondPlayer+1)+"です。";
     const board=content.querySelector("#battle-board");
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
-    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+(player.bench.length?player.bench.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join(""):"<span class=\"muted\">なし</span>")+"</div></div></div><p><strong>手札に残ったカード</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント：0</p></div>").join("")+"<p class=\"data-note\">両CPUの初期配置が完了しました。次は先攻・後攻の決定とターン進行を実装します。</p>";
+    board.innerHTML="<h2>対戦初期状態</h2><p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第1ターン：CPU "+(match.currentPlayer+1)+"</p>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+(player.bench.length?player.bench.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join(""):"<span class=\"muted\">なし</span>")+"</div></div></div><p><strong>手札に残ったカード</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント：0</p></div>").join("")+"<p class=\"data-note\">両CPUの初期配置が完了しました。次は先攻・後攻の決定とターン進行を実装します。</p>";
   });
 }
 
