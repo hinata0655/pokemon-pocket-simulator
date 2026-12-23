@@ -483,7 +483,7 @@ function renderBattle() {
     const board=content.querySelector("#battle-board");
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
-    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚</p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">バトル場：未配置　ベンチ：0枚　ポイント：0</p></div>").join("")+"<p class=\"data-note\">初期手札を作成した状態です。ゲームの開始処理やカード配置はまだ行っていません。</p>";
+    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">バトル場：未配置　ベンチ：0枚　ポイント：0</p></div>").join("")+"<p class=\"data-note\">初期手札を作成した状態です。ゲームの開始処理やカード配置はまだ行っていません。</p>";
   });
 }
 
