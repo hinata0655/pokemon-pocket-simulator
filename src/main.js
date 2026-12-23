@@ -332,14 +332,17 @@ function renderDecks() {
     return;
   }
   let decks = [];
-  try { decks = JSON.parse(localStorage.getItem(DECK_KEY) || "[]"); } catch {}
+  try {
+    const stored = JSON.parse(localStorage.getItem(DECK_KEY) || "[]");
+    decks = Array.isArray(stored) ? stored.filter(d => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.cards)).map(d => ({...d, cards:d.cards.filter(x => x && typeof x.cardId === "string" && Number.isInteger(x.count) && x.count > 0 && x.count <= 2)})) : [];
+  } catch { decks = []; }
   let selected = decks[0]?.id || null;
   let searchText = "";
   const save = () => localStorage.setItem(DECK_KEY, JSON.stringify(decks));
   const count = deck => deck.cards.reduce((n,x)=>n+x.count,0);
   const draw = () => {
     const deck = decks.find(x=>x.id===selected);
-    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><button class="subtle-button" id="deck-delete">削除</button></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
+    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><div><button class="subtle-button" id="deck-rename">名前変更</button> <button class="subtle-button" id="deck-delete">削除</button></div></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
     const list=content.querySelector("#deck-list");
     decks.forEach(d=>{
       const b=document.createElement("button"); b.className="deck-list-item"; b.textContent=d.name+" · "+count(d)+"/20枚";
@@ -365,6 +368,12 @@ function renderDecks() {
       const name=prompt("デッキ名を入力してください","デッキ"+(decks.length+1));
       if(!name?.trim())return;
       const d={id:"deck-"+Date.now(),name:name.trim(),cards:[]}; decks.push(d); selected=d.id; save(); draw();
+    };
+    content.querySelector("#deck-rename").onclick=()=>{
+      if(!deck)return;
+      const name=prompt("新しいデッキ名を入力してください",deck.name);
+      if(!name?.trim())return;
+      deck.name=name.trim(); save(); draw();
     };
     content.querySelector("#deck-delete").onclick=()=>{
       if(!deck || !confirm("このデッキを削除しますか？"))return;
