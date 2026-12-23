@@ -508,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,activeDamage:0,activeEnergy:[],benchEnergy:bench.map(()=>[])};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -520,6 +520,7 @@ function renderBattle() {
     const beginEnergyTurn=(player,playerIndex)=>{
       player.attachedThisTurn=false;
       player.attackUsedThisTurn=false;
+      player.retreatUsedThisTurn=false;
       if(match.turn===1 && playerIndex===match.firstPlayer){
         match.log.push(player.deckName+"：先攻の最初のターンのためエネルギーは発生しません。");
         return;
@@ -559,13 +560,16 @@ function renderBattle() {
         const canAttach=isCurrent&&player.energyZone.available!==null&&!player.attachedThisTurn;
         const activeButton=canAttach?"<button class=\"subtle-button\" data-energy-target=\"active\" data-player-index=\""+index+"\">"+player.energyZone.available+"をバトル場につける</button>":"";
         const activeCard=allCards.find(card=>card.id===player.active);
+        const retreatCost=Math.max(0,Number(activeCard?.retreatCost??activeCard?.retreat??0)||0);
+        const canRetreat=isCurrent&&!player.retreatUsedThisTurn&&player.bench.length>0&&(player.activeEnergy||[]).length>=retreatCost;
+        const retreatButton=player.bench.length?"<p class=\"card-stats\">にげるエネルギー："+retreatCost+"個</p>"+(canRetreat?"<span class=\"muted\">ベンチのポケモンを選んで交代できます。</span>":(isCurrent&&player.retreatUsedThisTurn?"<span class=\"muted\">このターンはすでににげています。</span>":"")):"";
         const attacksHtml=(activeCard?.attacks||[]).map((attack,attackIndex)=>{
           const cost=attackCost(attack),payable=canPayAttack(player,attack);
           const disabled=!isCurrent||player.attackUsedThisTurn||!payable;
           return "<button class=\"subtle-button\" data-attack-index=\""+attackIndex+"\" data-player-index=\""+index+"\" "+(disabled?"disabled":"")+">"+escapeHtml(attack.name)+"（"+escapeHtml(cost.join("・")||"コストなし")+"／"+escapeHtml(attack.damage||"効果")+")</button>";
         }).join("");
-        const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")).join(""):"<span class='muted'>なし</span>";
-        return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><p>受けているダメージ："+player.activeDamage+"（HP："+(activeCard?.hp??"不明")+"）</p>"+activeButton+"<div class=\"battle-attack-options\"><strong>ワザ</strong>"+(attacksHtml||"<p class=\"muted\">登録されたワザがありません。</p>")+(player.attackUsedThisTurn?"<p class=\"muted\">このターンは攻撃済みです。</p>":"")+"</div></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
+        const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ／ダメージ："+(player.benchDamage?.[i]||0)+ "）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")+(canRetreat?"<button class=\"subtle-button\" data-retreat-index=\""+i+"\" data-player-index=\""+index+"\">ここに交代</button>":"")).join(""):"<span class='muted'>なし</span>";
+        return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><p>受けているダメージ："+player.activeDamage+"（HP："+(activeCard?.hp??"不明")+"）</p>"+activeButton+retreatButton+"<div class=\"battle-attack-options\"><strong>ワザ</strong>"+(attacksHtml||"<p class=\"muted\">登録されたワザがありません。</p>")+(player.attackUsedThisTurn?"<p class=\"muted\">このターンは攻撃済みです。</p>":"")+"</div></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
       }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\" "+(match.status==="finished"?"disabled":"")+">ターン終了・次のCPUへ</button></div>"+(match.status==="finished"?"<p class=\"deck-ready\">対戦終了：CPU "+((match.winner??0)+1)+"の勝利</p>":"")+"<h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギー生成・手動付与・ワザのコスト判定・弱点（+20）・きぜつ・ポイント計算を実装しています。抵抗力はありません。ワザや特性の個別効果、CPUの自動判断はまだ未実装です。</p>";
       board.querySelectorAll("[data-attack-index]").forEach(button=>button.addEventListener("click",()=>{
         const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
@@ -599,6 +603,7 @@ function renderBattle() {
           if(opponent.bench.length){
             opponent.active=opponent.bench.shift();
             opponent.activeEnergy=opponent.benchEnergy.shift()||[];
+            opponent.activeDamage=(opponent.benchDamage||[]).shift()||0;
             opponent.benchEnergy=opponent.benchEnergy||[];
             match.log.push(opponent.deckName+"："+cardLabel(opponent.active)+"をバトル場に出しました。");
           }else{
@@ -622,6 +627,29 @@ function renderBattle() {
         if(button.dataset.energyTarget==="active"){player.activeEnergy.push(energy);match.log.push(player.deckName+"："+energy+"エネルギーをバトル場につけました。");}
         else{const benchIndex=Number(button.dataset.benchIndex);if(!Number.isInteger(benchIndex)||!player.benchEnergy[benchIndex])return;player.benchEnergy[benchIndex].push(energy);match.log.push(player.deckName+"："+energy+"エネルギーをベンチの"+cardLabel(player.bench[benchIndex])+"につけました。");}
         player.energyZone.available=null;player.attachedThisTurn=true;
+        try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
+        renderBoard();
+      }));
+      board.querySelectorAll("[data-retreat-index]").forEach(button=>button.addEventListener("click",()=>{
+        const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
+        const benchIndex=Number(button.dataset.retreatIndex);
+        if(playerIndex!==match.currentPlayer||player.retreatUsedThisTurn||!Number.isInteger(benchIndex)||!player.bench[benchIndex])return;
+        const activeCard=allCards.find(card=>card.id===player.active);
+        const cost=Math.max(0,Number(activeCard?.retreatCost??activeCard?.retreat??0)||0);
+        if((player.activeEnergy||[]).length<cost)return;
+        const discarded=player.activeEnergy.splice(0,cost);
+        player.discard.push(...discarded.map(type=>"エネルギー:"+type));
+        const nextActive=player.bench.splice(benchIndex,1)[0];
+        const nextEnergy=player.benchEnergy.splice(benchIndex,1)[0]||[];
+        const nextDamage=(player.benchDamage||[]).splice(benchIndex,1)[0]||0;
+        player.bench.push(player.active);
+        player.benchEnergy.push(player.activeEnergy);
+        player.benchDamage.push(player.activeDamage||0);
+        player.active=nextActive;
+        player.activeEnergy=nextEnergy;
+        player.activeDamage=nextDamage;
+        player.retreatUsedThisTurn=true;
+        match.log.push(player.deckName+"："+cardLabel(player.bench[player.bench.length-1])+"がにげる。エネルギー"+cost+"個をトラッシュし、"+cardLabel(player.active)+"と交代しました。");
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       }));
