@@ -110,6 +110,14 @@ function renderCards() {
     addMechanics(data.tools, "tool");
     addMechanics(data.stadiums, "stadium");
     addMechanics(data.fossils, "fossil");
+    // 同一性能として明示された別IDにも元カードの効果データを引き継ぐ。
+    // IDは大文字に正規化し、既に独立したデータがあるカードは上書きしない。
+    [...mechanics.entries()].forEach(([id, card]) => {
+      (Array.isArray(card.duplicate_ids) ? card.duplicate_ids : []).forEach(other => {
+        const aliasId = String(other).toUpperCase();
+        if (!mechanics.has(aliasId)) mechanics.set(aliasId, {...card, id: aliasId, sourceId: id});
+      });
+    });
     // mechanics データの duplicate_ids は同一性能カードの収録違いを示す。
     // カタログ内に存在するIDを連結成分としてまとめ、レアリティ・再録を1種類に統合する。
     const catalogIds = new Set(basic.map(card => normalizeId(card)));
