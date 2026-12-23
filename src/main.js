@@ -10,6 +10,8 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function normalizeId(card) {
+  // SP1のミュウはカタログ上 -1〜-3 で表現されるが、同一性能のカード。
+  if (String(card.set || "").toUpperCase() === "SP1" && Number(card.number) < 0) return "SP1-028";
   if (card.id) return String(card.id).toUpperCase();
   return `${card.set}-${String(card.number).padStart(3, "0")}`.toUpperCase();
 }
@@ -138,7 +140,7 @@ function renderCards() {
       const attacks = Object.values(card.attacks || {}).filter(a => a && a.name).map(a => ({
         name:a.name,
         cost:Array.from(String(a.cost || "")).map(symbol => energyNames[symbol] || symbol).filter(Boolean),
-        damage:a.damage === null || a.damage === undefined ? "" : String(a.damage),
+        damage:a.damage === null || a.damage === undefined ? "" : `${a.damage}${a.damage_suffix || ""}`,
         effect:a.effect || ""
       }));
       return {
@@ -157,6 +159,25 @@ function renderCards() {
       const id = normalizeV5CardId(card.id);
       mechanics.set(id, toV5Mechanics(card));
     });
+    // PocketDecksの現行V5データにまだ含まれていないPROMO-Cのカードを補完。
+    // カード性能はVociferix/ptcgp-dataのカード定義と照合して登録。
+    const promoCMechanics = [
+      {id:"pc-014",name:"Venomoth",type:"Pokémon",subtype:"Grass",stage:"Stage 1",health:80,retreat:1,weakness:"Fire",ability:{exists:true,name:"Stinging Scales",effect:"Once during your turn, you may use this Ability. Do 10 damage to each of your opponent’s Pokémon that has damage on it."},attacks:{"1":{cost:"CC",name:"Flap",damage:50,effect:null}}},
+      {id:"pc-015",name:"Bellsprout",type:"Pokémon",subtype:"Grass",stage:"Basic",health:60,retreat:1,weakness:"Fire",ability:{exists:false},attacks:{"1":{cost:"G",name:"Trip Over",damage:10,damage_suffix:"+",effect:"Flip a coin. If heads, this attack does 20 more damage."}}},
+      {id:"pc-016",name:"Weepinbell",type:"Pokémon",subtype:"Grass",stage:"Stage 1",health:90,retreat:2,weakness:"Fire",ability:{exists:false},attacks:{"1":{cost:"GC",name:"Blot",damage:30,effect:"Heal 10 damage from this Pokémon."}}},
+      {id:"pc-017",name:"Mega Victreebel ex",type:"Pokémon",subtype:"Grass",stage:"Stage 2",health:230,retreat:3,weakness:"Fire",ability:{exists:false},attacks:{"1":{cost:"GG",name:"Noxious Acid",damage:80,effect:"Your opponent’s Active Pokémon is now Poisoned. Do 30 damage to this Pokémon instead of the usual amount for this Special Condition."}}},
+      {id:"pc-018",name:"Heracross",type:"Pokémon",subtype:"Grass",stage:"Basic",health:100,retreat:2,weakness:"Fire",ability:{exists:false},attacks:{"1":{cost:"GCC",name:"Megahorn",damage:130,effect:"Flip a coin. If tails, this attack does nothing."}}},
+      {id:"pc-019",name:"Volcarona",type:"Pokémon",subtype:"Fire",stage:"Stage 1",health:120,retreat:3,weakness:"Water",ability:{exists:false},attacks:{"1":{cost:"RRC C".replace(/ /g,""),name:"Flare Shot",damage:180,effect:"Discard all Energy from this Pokémon."}}},
+      {id:"pc-020",name:"Fennekin",type:"Pokémon",subtype:"Fire",stage:"Basic",health:60,retreat:1,weakness:"Water",ability:{exists:false},attacks:{"1":{cost:"R",name:"Scratch",damage:20,effect:null}}},
+      {id:"pc-021",name:"Bouffalant",type:"Pokémon",subtype:"Colorless",stage:"Basic",health:100,retreat:2,weakness:"Fighting",ability:{exists:false},attacks:{"1":{cost:"CC",name:"Rising Lunge",damage:40,damage_suffix:"+",effect:"Flip a coin. If heads, this attack does 40 more damage."}}},
+      {id:"pc-022",name:"Lechonk",type:"Pokémon",subtype:"Colorless",stage:"Basic",health:60,retreat:1,weakness:"Fighting",ability:{exists:false},attacks:{"1":{cost:"C",name:"Follow the Scent",damage:0,effect:"Flip a coin. If heads, put a random card from your discard pile into your hand."}}},
+      {id:"pc-023",name:"Alder",type:"Trainer",subtype:"Supporter",card_text:"During this turn, attacks used by your Bouffalant and Volcarona cost 2 less [C] Energy."},
+      {id:"pc-024",name:"Togepi",type:"Pokémon",subtype:"Psychic",stage:"Basic",health:60,retreat:1,weakness:"Metal",ability:{exists:false},attacks:{"1":{cost:"C",name:"Fairy Wind",damage:10,effect:null}}},
+      {id:"pc-025",name:"Mareep",type:"Pokémon",subtype:"Lightning",stage:"Basic",health:70,retreat:1,weakness:"Fighting",ability:{exists:false},attacks:{"1":{cost:"L",name:"Rear Kick",damage:10,effect:null}}},
+      {id:"pc-026",name:"Flaaffy",type:"Pokémon",subtype:"Lightning",stage:"Stage 1",health:90,retreat:1,weakness:"Fighting",ability:{exists:false},attacks:{"1":{cost:"LC",name:"Electric Punch",damage:40,effect:null}}},
+      {id:"pc-027",name:"Ampharos",type:"Pokémon",subtype:"Lightning",stage:"Stage 2",health:140,retreat:1,weakness:"Fighting",ability:{exists:false},attacks:{"1":{cost:"LLC",name:"Zapping Bullet",damage:90,effect:"1 of your opponent’s Benched Pokémon is chosen at random. This attack also does 20 damage to it."}}}
+    ];
+    promoCMechanics.forEach(card => mechanics.set(normalizeV5CardId(card.id), toV5Mechanics(card)));
     // collectionデータのalternate_versionsは同じ性能の収録違いを明示する。
     // 収録IDから元カードの効果を参照できるようにする。
     data.collectionV5.forEach(card => {
@@ -203,6 +224,18 @@ function renderCards() {
       const ra = findRoot(a), rb = findRoot(b);
       if (ra !== rb) { const root = ra < rb ? ra : rb; parent.set(ra, root); parent.set(rb, root); }
     };
+    // PROMO-Cのうち既存カードと性能が同じものを同じグループへ統合。
+    const promoCAliases = {
+      "PROMO-C-014":[["C2",5],["C2",118]],
+      "PROMO-C-020":[["SP1",17],["C2",12],["C2",90]],
+      "PROMO-C-024":[["C2",39]],
+      "PROMO-C-025":[["B1",82],["B3b",94],["B4b",88],["B4b",295],["P-B",15]],
+      "PROMO-C-026":[["B1",83],["B3b",95],["B4b",89],["B4b",296]],
+      "PROMO-C-027":[["B1",84],["B3b",96]]
+    };
+    Object.entries(promoCAliases).forEach(([source, versions]) => {
+      versions.forEach(([setCode, number]) => unionCards(source, normalizeV5SetId(setCode, number)));
+    });
     data.collectionV5.forEach(card => {
       const sourceId = normalizeV5CardId(card.id);
       (card.alternate_versions || []).forEach(version => {
