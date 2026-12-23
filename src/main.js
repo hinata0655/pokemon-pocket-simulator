@@ -95,7 +95,11 @@ function renderCards() {
     ["fossils", `${DATA_ROOT}/data/Fossils.json`],
     ["localizations", `${DATA_ROOT}/downloads/Localizations.json`],
     ["gameplayV5", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/cards.gameplay.min.json"],
-    ["collectionV5", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/cards.collection.min.json"]
+    ["collectionV5", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/cards.collection.min.json"],
+    ["promoA", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/pa/pa.gameplay.min.json"],
+    ["promoB", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/pb/pb.gameplay.min.json"],
+    ["promoC", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/pc/pc.gameplay.min.json"],
+    ["sp1", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/sp1/sp1.gameplay.min.json"]
   ];
   Promise.all(sources.map(async ([key, url]) => {
     const response = await fetch(url);
@@ -158,6 +162,14 @@ function renderCards() {
     data.gameplayV5.forEach(card => {
       const id = normalizeV5CardId(card.id);
       mechanics.set(id, toV5Mechanics(card));
+    });
+    // 集約版に含まれないプロモ・特殊パックのカード効果を、セット別データから補完する。
+    // pa/pb/pc/sp1 のIDも共通形式へ正規化し、既存カードと同じ照合経路に載せる。
+    [data.promoA, data.promoB, data.promoC, data.sp1].forEach(setCards => {
+      setCards.forEach(card => {
+        const id = normalizeV5CardId(card.id);
+        mechanics.set(id, toV5Mechanics(card));
+      });
     });
     // PocketDecksの現行V5データにまだ含まれていないPROMO-Cのカードを補完。
     // カード性能はVociferix/ptcgp-dataのカード定義と照合して登録。
