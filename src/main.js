@@ -19,7 +19,7 @@ function cardCategory(card) {
 function renderCards() {
   content.innerHTML = `
     <div class="page-intro"><p class="eyebrow">CARD DATABASE</p><h1>カード一覧</h1>
-    <p class="muted">ポケポケに実装されたカードを対象にします。同じ性能のレアリティ違い・別イラストは重複登録せず、性能が異なるカードは別々に扱います。</p></div>
+    <p class="muted">ポケポケに実装された全カードを対象にします。性能が同一のレアリティ違い・別イラストは統合する方針です。効果情報まで照合できるまでは、誤統合を避けるためカード番号単位で表示します。</p></div>
     <div class="card-tools">
       <input id="card-search" type="search" placeholder="カード名・カード番号で検索" aria-label="カード検索">
       <select id="card-category" aria-label="カード種類"><option value="">すべての種類</option><option value="ポケモン">ポケモン</option><option value="トレーナーズ">トレーナーズ</option></select>
