@@ -336,13 +336,22 @@ function renderDecks() {
     const stored = JSON.parse(localStorage.getItem(DECK_KEY) || "[]");
     decks = Array.isArray(stored) ? stored.filter(d => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.cards)).map(d => ({...d, cards:d.cards.filter(x => x && typeof x.cardId === "string" && Number.isInteger(x.count) && x.count > 0 && x.count <= 2)})) : [];
   } catch { decks = []; }
+  const ENERGY_TYPES=["草","炎","水","雷","超","闘","悪","鋼"];
+  const inferEnergyTypes=deck=>[...new Set(deck.cards.flatMap(item=>{
+    const card=allCards.find(c=>c.id===item.cardId);
+    return card?.category==="ポケモン" && ENERGY_TYPES.includes(card.element)?[card.element]:[];
+  }))];
+  decks.forEach(deck=>{
+    if(!Array.isArray(deck.energyTypes))deck.energyTypes=inferEnergyTypes(deck);
+    deck.energyTypes=deck.energyTypes.filter(type=>ENERGY_TYPES.includes(type));
+  });
   let selected = decks[0]?.id || null;
   let searchText = "";
   const save = () => localStorage.setItem(DECK_KEY, JSON.stringify(decks));
   const count = deck => deck.cards.reduce((n,x)=>n+x.count,0);
   const draw = () => {
     const deck = decks.find(x=>x.id===selected);
-    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><div><button class="subtle-button" id="deck-rename">名前変更</button> <button class="subtle-button" id="deck-delete">削除</button></div></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
+    content.innerHTML = '<div class="page-intro"><p class="eyebrow">DECK BUILDER</p><h1>デッキ管理</h1><p class="muted">カードを検索して追加し、20枚のデッキを作成できます。保存先はこのブラウザです。</p></div><div class="deck-layout"><section class="deck-panel"><div class="deck-panel-heading"><h2>デッキ一覧</h2><button class="primary-button" id="deck-new">＋ 新規作成</button></div><div id="deck-list"></div></section><section class="deck-panel"><div class="deck-panel-heading"><h2 id="deck-title">デッキ内容</h2><div><button class="subtle-button" id="deck-rename">名前変更</button> <button class="subtle-button" id="deck-delete">削除</button></div></div><p id="deck-count" class="muted"></p><div class="deck-progress"><span id="deck-progress"></span></div><section class="deck-energy-settings"><h3>使用するエネルギー</h3><p class="muted">このデッキのエネルギーゾーンに出すタイプを選択してください。</p><div id="deck-energy-options" class="deck-energy-options"></div></section><div id="deck-selected"></div></section><section class="deck-panel deck-card-browser"><h2>カードを追加</h2><input class="deck-search" id="deck-search" placeholder="カード名・番号で検索"><div class="deck-card-results" id="deck-results"></div><p class="data-note">1種類につき最大2枚、合計20枚まで。性能が同じ再録カードは1種類として扱います。</p></section></div>';
     const list=content.querySelector("#deck-list");
     decks.forEach(d=>{
       const b=document.createElement("button"); b.className="deck-list-item"; b.textContent=d.name+" · "+count(d)+"/20枚";
@@ -352,6 +361,18 @@ function renderDecks() {
     const total=deck?count(deck):0;
     title.textContent=deck?deck.name:"デッキ未選択";
     content.querySelector("#deck-count").textContent=deck?total+" / 20 枚":"新規作成してください";
+    const energyOptions=content.querySelector("#deck-energy-options");
+    ENERGY_TYPES.forEach(type=>{
+      const label=document.createElement("label"); label.className="deck-energy-option";
+      const checkbox=document.createElement("input"); checkbox.type="checkbox"; checkbox.value=type;
+      checkbox.checked=!!deck?.energyTypes.includes(type); checkbox.disabled=!deck;
+      checkbox.addEventListener("change",()=>{
+        if(!deck)return;
+        deck.energyTypes=ENERGY_TYPES.filter(value=>[...energyOptions.querySelectorAll("input:checked")].some(input=>input.value===value));
+        save();
+      });
+      label.append(checkbox,document.createTextNode(type)); energyOptions.append(label);
+    });
     content.querySelector("#deck-progress").style.width=(total/20*100)+"%";
     if(deck) deck.cards.forEach(item=>{
       const card=allCards.find(x=>x.id===item.cardId); if(!card)return;
@@ -367,7 +388,7 @@ function renderDecks() {
     content.querySelector("#deck-new").onclick=()=>{
       const name=prompt("デッキ名を入力してください","デッキ"+(decks.length+1));
       if(!name?.trim())return;
-      const d={id:"deck-"+Date.now(),name:name.trim(),cards:[]}; decks.push(d); selected=d.id; save(); draw();
+      const d={id:"deck-"+Date.now(),name:name.trim(),cards:[],energyTypes:[]}; decks.push(d); selected=d.id; save(); draw();
     };
     content.querySelector("#deck-rename").onclick=()=>{
       if(!deck)return;
@@ -482,11 +503,7 @@ function renderBattle() {
         if(nextIndex<0)break;
         bench.push(hand.splice(nextIndex,1)[0]);
       }
-      const energyTypes=[...new Set(deck.cards.flatMap(item=>{
-        const card=allCards.find(c=>c.id===item.cardId);
-        const type=card?.element;
-        return ["草","炎","水","雷","超","闘","悪","鋼"].includes(type)?[type]:[];
-      }))].slice(0,3);
+      const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
       return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},activeEnergy:[],benchEnergy:bench.map(()=>[])};
     };
     const firstPlayer=Math.random()<0.5?0:1;
