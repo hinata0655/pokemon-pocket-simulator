@@ -46,6 +46,7 @@ function renderCards() {
   const set = document.querySelector("#card-set");
   const results = document.querySelector("#card-results");
   const status = document.querySelector("#catalog-status");
+  const coverageReport = document.querySelector("#coverage-report");
   function draw() {
     const q = search.value.trim().toLocaleLowerCase("ja");
     const filtered = allCards.filter(card => {
