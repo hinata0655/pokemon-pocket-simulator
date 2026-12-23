@@ -31,7 +31,7 @@ function renderCards() {
     </div>
     <div class="catalog-status" id="catalog-status">日本語カード一覧とワザ・特性・効果データを取得しています…</div>
     <div class="card-results" id="card-results"></div>
-    <p class="data-note">ワザ・特性・トレーナーズ効果の補助データは英語原文です。補助データに存在しないカードは未照合として扱い、効果を推測で補いません。</p>`;
+    <p class="data-note">カード名は日本語データを優先します。ワザ・特性・トレーナーズ効果は現在、英語原文で表示しています。日本語訳が確認できていない効果を推測で翻訳することはありません。</p>`;
   const search = document.querySelector("#card-search");
   const category = document.querySelector("#card-category");
   const set = document.querySelector("#card-set");
@@ -49,7 +49,7 @@ function renderCards() {
       const versions = (card.versions || []).map(v => `${v.set}-${v.number}`).join("、");
       const attacks = (card.attacks || []).map(a => `
         <div class="move-line"><div class="move-heading"><b>${escapeHtml(a.name)}</b><span>${escapeHtml(costText(a.cost))}　${escapeHtml(a.damage || "—")}</span></div>
-        ${a.effect ? `<p>${escapeHtml(a.effect)}</p>` : ""}</div>`).join("");
+        ${a.effect ? `<p class="effect-original"><span>効果原文（英語）</span>${escapeHtml(a.effect)}</p>` : ""}</div>`).join("");
       const abilities = (card.abilities || []).map(a => effectBlock(`特性：${a.name}`, a.effect)).join("");
       const trainer = card.effect ? effectBlock("カードの効果", card.effect) : "";
       const extraDetails = attacks || abilities || trainer;
@@ -79,7 +79,8 @@ function renderCards() {
     ["supporters", `${DATA_ROOT}/data/Supporters.json`],
     ["tools", `${DATA_ROOT}/data/Tools.json`],
     ["stadiums", `${DATA_ROOT}/data/Stadiums.json`],
-    ["fossils", `${DATA_ROOT}/data/Fossils.json`]
+    ["fossils", `${DATA_ROOT}/data/Fossils.json`],
+    ["localizations", `${DATA_ROOT}/downloads/Localizations.json`]
   ];
   Promise.all(sources.map(async ([key, url]) => {
     const response = await fetch(url);
@@ -111,11 +112,11 @@ function renderCards() {
       const categoryName = ({pokemon:"ポケモン",item:"グッズ",supporter:"サポート",tool:"ポケモンのどうぐ",stadium:"スタジアム",fossil:"化石",unknown:"その他"})[type];
       const enriched = {
         ...card, ...detail, id, category: categoryName,
-        name: card.name || mechanic.name || detail.name || id,
+        name: card.name || data.localizations?.[mechanic.name]?.JA || mechanic.name || detail.name || id,
         health: detail.health ?? detail.hp ?? mechanic.hp,
-        element: detail.element || mechanic.type,
-        stage: detail.stage || mechanic.stage,
-        weakness: detail.weakness || mechanic.weakness,
+        element: ({Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Dragon:"竜",Colorless:"無"})[detail.element || mechanic.type] || detail.element || mechanic.type,
+        stage: ({Basic:"たね", "Stage 1":"1進化", "Stage 2":"2進化"})[detail.stage || mechanic.stage] || detail.stage || mechanic.stage,
+        weakness: ({Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Dragon:"竜",Colorless:"無"})[detail.weakness || mechanic.weakness] || detail.weakness || mechanic.weakness,
         retreatCost: detail.retreatCost ?? detail.retreat ?? mechanic.retreat,
         evolves_from: mechanic.evolves_from || null,
         attacks: mechanic.attacks || [],
