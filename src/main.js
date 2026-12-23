@@ -421,7 +421,7 @@ function renderBattle() {
     return issues;
   };
   const complete=decks.filter(d=>deckIssues(d).length===0);
-  content.innerHTML='<div class="page-intro"><p class="eyebrow">BATTLE SETUP</p><h1>対戦準備</h1><p class="muted">CPU対CPU形式の対戦準備画面です。完成した20枚デッキを2つ選択します。</p></div><div class="battle-setup"><section class="deck-panel"><p class="eyebrow">PLAYER 1</p><h2>CPU 1</h2><label for="battle-deck-a">使用デッキ</label><select id="battle-deck-a" class="battle-select"></select><div id="battle-info-a" class="battle-deck-info"></div></section><div class="battle-versus">VS</div><section class="deck-panel"><p class="eyebrow">PLAYER 2</p><h2>CPU 2</h2><label for="battle-deck-b">使用デッキ</label><select id="battle-deck-b" class="battle-select"></select><div id="battle-info-b" class="battle-deck-info"></div></section></div><section class="deck-panel battle-actions"><div id="battle-status" class="battle-status"></div><button id="battle-ready" class="primary-button">対戦準備を確認</button></section><p class="data-note">現在は対戦準備までの実装です。対戦開始・ターン進行・勝敗判定は、対戦エンジン実装後に追加します。</p>';
+  content.innerHTML='<div class="page-intro"><p class="eyebrow">BATTLE SETUP</p><h1>対戦準備</h1><p class="muted">CPU対CPU形式の対戦準備画面です。完成した20枚デッキを2つ選択します。</p></div><div class="battle-setup"><section class="deck-panel"><p class="eyebrow">PLAYER 1</p><h2>CPU 1</h2><label for="battle-deck-a">使用デッキ</label><select id="battle-deck-a" class="battle-select"></select><div id="battle-info-a" class="battle-deck-info"></div></section><div class="battle-versus">VS</div><section class="deck-panel"><p class="eyebrow">PLAYER 2</p><h2>CPU 2</h2><label for="battle-deck-b">使用デッキ</label><select id="battle-deck-b" class="battle-select"></select><div id="battle-info-b" class="battle-deck-info"></div></section></div><section class="deck-panel battle-actions"><div id="battle-status" class="battle-status"></div><button id="battle-ready" class="primary-button">対戦の初期状態を作成</button></section><section id="battle-board" class="deck-panel battle-board" hidden></section><p class="data-note">今回は山札のシャッフルと初期手札の生成までを実装します。場への配置、エネルギー、ワザ、CPU判断、勝敗判定は今後追加します。</p>';
   const a=content.querySelector("#battle-deck-a"), b=content.querySelector("#battle-deck-b");
   const options=decks.map(d=>'<option value="'+escapeHtml(d.id)+'">'+escapeHtml(d.name)+'（'+deckSize(d)+'/20枚）</option>').join("");
   a.innerHTML='<option value="">デッキを選択してください</option>'+options;
@@ -444,8 +444,22 @@ function renderBattle() {
     if(da.id===db.id){status.textContent="異なるデッキを2つ選択してください。";return;}
     const issuesA=deckIssues(da), issuesB=deckIssues(db);
     if(issuesA.length||issuesB.length){status.textContent="両方のデッキを確認してください。20枚・同じカードは最大2枚が条件です。";return;}
-    try{localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:new Date().toISOString()}));}catch{status.textContent="対戦準備を保存できませんでした。ブラウザの保存設定を確認してください。";return;}
-    status.textContent="準備確認完了："+da.name+" 対 "+db.name+"。対戦エンジンは次の実装段階です。";
+    const makePlayer=deck=>{
+      const cards=deck.cards.flatMap(item=>Array.from({length:item.count},()=>item.cardId));
+      for(let i=cards.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]];}
+      const hand=cards.splice(0,5);
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active:null,bench:[],discard:[],points:0};
+    };
+    const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"opening-hand",turn:0,currentPlayer:null,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
+    try{
+      localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:match.createdAt}));
+      localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));
+    }catch{status.textContent="対戦データを保存できませんでした。ブラウザの保存設定を確認してください。";return;}
+    status.textContent="初期手札を生成しました。CPU 1・CPU 2ともに5枚です。";
+    const board=content.querySelector("#battle-board");
+    const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
+    board.hidden=false;
+    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚</p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">バトル場：未配置　ベンチ：0枚　ポイント：0</p></div>").join("")+"<p class=\"data-note\">初期手札を作成した状態です。ゲームの開始処理やカード配置はまだ行っていません。</p>";
   });
 }
 
