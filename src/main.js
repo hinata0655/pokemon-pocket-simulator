@@ -38,6 +38,7 @@ function renderCards() {
       <select id="card-set"><option value="">すべてのパック</option></select>
     </div>
     <div class="catalog-status" id="catalog-status">日本語カード一覧とワザ・特性・効果データを取得しています…</div>
+    <details class="coverage-panel" id="coverage-panel"><summary>カードデータの収録状況</summary><div id="coverage-report">照合中…</div></details>
     <div class="card-results" id="card-results"></div>
     <p class="data-note">カード名は日本語データを優先します。ワザ・特性・トレーナーズ効果は現在、英語原文で表示しています。日本語訳が確認できていない効果を推測で翻訳することはありません。</p>`;
   const search = document.querySelector("#card-search");
@@ -150,9 +151,17 @@ function renderCards() {
       option.textContent = setNames.get(code) || code;
       set.append(option);
     });
-    const matched = [...mechanics.keys()].filter(id => basic.some(c => normalizeId(c) === id)).length;
+    const matched = basic.filter(card => mechanics.has(normalizeId(card))).length;
+    const missingBySet = new Map();
+    basic.filter(card => !mechanics.has(normalizeId(card))).forEach(card => {
+      const code = card.set || "収録弾不明";
+      missingBySet.set(code, (missingBySet.get(code) || 0) + 1);
+    });
+    const missingRows = [...missingBySet.entries()].sort((a,b) => a[0].localeCompare(b[0], "ja"));
+    coverageReport.innerHTML = `<p>カード一覧：${basic.length.toLocaleString()}枚</p><p>効果データ照合済み：${matched.toLocaleString()}枚</p><p class="effect-missing">効果データ未照合：${(basic.length-matched).toLocaleString()}枚</p><p>効果データの元データは2026年5月29日生成分です。新しい収録弾が含まれない可能性があります。</p>${missingRows.length ? `<p><b>未照合カードの収録弾別件数</b></p><ul>${missingRows.map(([code,count]) => `<li>${escapeHtml(setNames.get(code) || code)}（${escapeHtml(code)}）：${count}枚</li>`).join("")}</ul>` : "<p>カードIDの未照合はありません。</p>"}`;
     draw();
     status.textContent += ` · 効果データ照合 ${matched.toLocaleString()} / ${basic.length.toLocaleString()} 枚`;
+    if (missingRows.length) status.textContent += ` · 未照合 ${basic.length-matched} 枚`;
   }).catch(error => {
     status.textContent = "カードデータを取得できませんでした。通信環境を確認して再読み込みしてください。";
     console.error(error);
