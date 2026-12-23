@@ -568,10 +568,6 @@ function renderBattle() {
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       });
-    };    try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}
-        catch{status.textContent="対戦状態を保存できませんでした。";}
-        renderBoard();
-      });
     };
     try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}
     catch{status.textContent="対戦データを保存できませんでした。ブラウザの保存設定を確認してください。";return;}
