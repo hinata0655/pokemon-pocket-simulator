@@ -508,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,activeEnergy:[],benchEnergy:bench.map(()=>[])};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,activeDamage:0,activeEnergy:[],benchEnergy:bench.map(()=>[])};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -519,6 +519,7 @@ function renderBattle() {
     };
     const beginEnergyTurn=(player,playerIndex)=>{
       player.attachedThisTurn=false;
+      player.attackUsedThisTurn=false;
       if(match.turn===1 && playerIndex===match.firstPlayer){
         match.log.push(player.deckName+"：先攻の最初のターンのためエネルギーは発生しません。");
         return;
@@ -543,15 +544,43 @@ function renderBattle() {
     status.textContent="初期配置が完了しました。先攻はCPU "+(match.firstPlayer+1)+"、後攻はCPU "+(match.secondPlayer+1)+"です。第1ターンのドローも完了しました。";
     const board=content.querySelector("#battle-board");
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
+    const energyJa={Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Colorless:"無",G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"};
+    const attackCost=a=>Array.isArray(a.cost)?a.cost.map(x=>energyJa[x]||x):[];
+    const canPayAttack=(player,attack)=>{
+      const cost=attackCost(attack),attached=player.activeEnergy||[],needed={};
+      cost.filter(x=>x!=="無").forEach(type=>needed[type]=(needed[type]||0)+1);
+      for(const [type,count] of Object.entries(needed))if(attached.filter(x=>(energyJa[x]||x)===type).length<count)return false;
+      return attached.length>=cost.length;
+    };
     board.hidden=false;
     const renderBoard=()=>{
       board.innerHTML="<h2>対戦状況</h2><p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>{
         const isCurrent=match.currentPlayer===index;
         const canAttach=isCurrent&&player.energyZone.available!==null&&!player.attachedThisTurn;
         const activeButton=canAttach?"<button class=\"subtle-button\" data-energy-target=\"active\" data-player-index=\""+index+"\">"+player.energyZone.available+"をバトル場につける</button>":"";
+        const activeCard=allCards.find(card=>card.id===player.active);
+        const attacksHtml=(activeCard?.attacks||[]).map((attack,attackIndex)=>{
+          const cost=attackCost(attack),payable=canPayAttack(player,attack);
+          const disabled=!isCurrent||player.attackUsedThisTurn||!payable;
+          return "<button class=\\"subtle-button\\" data-attack-index=\\""+attackIndex+"\\" data-player-index=\\""+index+"\\" "+(disabled?"disabled":"")+">"+escapeHtml(attack.name)+"（"+escapeHtml(cost.join("・")||"コストなし")+"／"+escapeHtml(attack.damage||"効果")+")</button>";
+        }).join("");
         const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")).join(""):"<span class='muted'>なし</span>";
-        return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p>"+activeButton+"</div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
+        return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><p>受けているダメージ："+player.activeDamage+"（HP："+(activeCard?.hp??"不明")+"）</p>"+activeButton+"<div class=\\"battle-attack-options\\"><strong>ワザ</strong>"+(attacksHtml||"<p class=\\"muted\\">登録されたワザがありません。</p>")+(player.attackUsedThisTurn?"<p class=\\"muted\\">このターンは攻撃済みです。</p>":"")+"</div></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
       }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギーの生成・次回タイプ表示・手動付与（1ターン1回）を実装済みです。ワザ・ダメージ・CPUの高度な行動判断はまだ未実装です。</p>";
+      board.querySelectorAll("[data-attack-index]").forEach(button=>button.addEventListener("click",()=>{
+        const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
+        if(playerIndex!==match.currentPlayer||player.attackUsedThisTurn)return;
+        const activeCard=allCards.find(card=>card.id===player.active);
+        const attack=activeCard?.attacks?.[Number(button.dataset.attackIndex)];
+        if(!attack||!canPayAttack(player,attack))return;
+        const opponent=match.players[1-playerIndex];
+        const amount=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
+        opponent.activeDamage=(opponent.activeDamage||0)+amount;
+        player.attackUsedThisTurn=true;
+        match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+(amount?amount+"ダメージを与えました。":"ダメージ数値なし。"));
+        try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
+        renderBoard();
+      }));
       board.querySelectorAll("[data-energy-target]").forEach(button=>button.addEventListener("click",()=>{
         const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
         if(playerIndex!==match.currentPlayer||player.attachedThisTurn||player.energyZone.available===null)return;
