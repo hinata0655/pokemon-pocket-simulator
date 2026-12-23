@@ -587,7 +587,9 @@ function renderBattle() {
         const defenderHp=Number(defenderCard?.health??defenderCard?.hp??0);
         if(defenderHp>0&&opponent.activeDamage>=defenderHp){
           const knockedOutId=opponent.active;
-          const prize= /\bex\b/i.test(String(defenderCard?.name||""))?2:1;
+          const knockedOutName=String(defenderCard?.name||"");
+          const isMegaEx=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(knockedOutName);
+          const prize=isMegaEx?3:(/\bex\b|ＥＸ/i.test(knockedOutName)?2:1);
           player.points+=prize;
           opponent.discard.push(knockedOutId);
           opponent.discard.push(...(opponent.activeEnergy||[]).map(type=>"エネルギー:"+type));
