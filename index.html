@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="ポケモンカードゲーム ポケット対戦シミュレーター">
+  <title>Pokémon Pocket Simulator</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <script src="./src/main.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="ホーム">
+      <span class="brand-mark">P</span>
+      <span>Pokémon Pocket <strong>Simulator</strong></span>
+    </a>
+    <span class="version">開発版 0.1.0</span>
+  </header>
+  <main class="app-shell">
+    <aside class="sidebar" aria-label="メインメニュー">
+      <p class="nav-caption">MENU</p>
+      <button class="nav-item active" data-page="home">🏠 ホーム</button>
+      <button class="nav-item" data-page="decks">🗂️ デッキ管理</button>
+      <button class="nav-item" data-page="battle">⚔️ 対戦</button>
+      <button class="nav-item" data-page="cards">🃏 カード一覧</button>
+      <button class="nav-item" data-page="history">📜 対戦履歴</button>
+      <p class="sidebar-note">機能を順番に実装していきます。</p>
+    </aside>
+    <section class="content" id="content" aria-live="polite">
+      <div class="welcome-card">
+        <p class="eyebrow">POCKET BATTLE SIMULATOR</p>
+        <h1>対戦シミュレーターへようこそ</h1>
+        <p class="muted">新しいプロジェクトの土台ができました。ここから機能を1つずつ追加します。</p>
+        <div class="status-row"><span class="status-dot"></span> アプリ起動済み</div>
+      </div>
+      <div class="section-heading"><div><p class="eyebrow">GETTING STARTED</p><h2>開発ステップ</h2></div></div>
+      <div class="steps">
+        <article class="step-card done"><span class="step-number">01</span><div><h3>基本画面</h3><p>画面の土台とメニューを作成</p><span class="tag">完了</span></div></article>
+        <article class="step-card"><span class="step-number">02</span><div><h3>カードデータ</h3><p>カードの登録・検索・詳細表示</p><span class="tag pending">次のステップ</span></div></article>
+        <article class="step-card"><span class="step-number">03</span><div><h3>デッキ管理</h3><p>デッキ作成とカード枚数の管理</p></div></article>
+        <article class="step-card"><span class="step-number">04</span><div><h3>対戦エンジン</h3><p>ターン進行・技・効果・勝敗判定</p></div></article>
+      </div>
+    </section>
+  </main>
+  <footer>Unofficial fan-made simulator. Not affiliated with or endorsed by Pokémon or Nintendo.</footer>
+</body>
+</html>
