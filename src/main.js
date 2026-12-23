@@ -405,6 +405,40 @@ function renderDecks() {
   draw();
 }
 
+
+function renderBattle() {
+  let decks=[];
+  try {
+    const stored=JSON.parse(localStorage.getItem("pokemon-pocket-simulator-decks-v1")||"[]");
+    decks=Array.isArray(stored)?stored.filter(d=>d&&typeof d.id==="string"&&typeof d.name==="string"&&Array.isArray(d.cards)):[];
+  } catch {}
+  const deckSize=d=>d.cards.reduce((n,c)=>n+(Number(c.count)||0),0);
+  const complete=decks.filter(d=>deckSize(d)===20);
+  content.innerHTML='<div class="page-intro"><p class="eyebrow">BATTLE SETUP</p><h1>対戦準備</h1><p class="muted">CPU対CPU形式の対戦準備画面です。完成した20枚デッキを2つ選択できます。</p></div><div class="battle-setup"><section class="deck-panel"><p class="eyebrow">PLAYER 1</p><h2>CPU 1</h2><label for="battle-deck-a">使用デッキ</label><select id="battle-deck-a" class="battle-select"></select><div id="battle-info-a" class="battle-deck-info"></div></section><div class="battle-versus">VS</div><section class="deck-panel"><p class="eyebrow">PLAYER 2</p><h2>CPU 2</h2><label for="battle-deck-b">使用デッキ</label><select id="battle-deck-b" class="battle-select"></select><div id="battle-info-b" class="battle-deck-info"></div></section></div><section class="deck-panel battle-actions"><div id="battle-status" class="battle-status"></div><button id="battle-ready" class="primary-button">対戦準備を確認</button></section><p class="data-note">現在は対戦準備画面までの実装です。対戦開始・ターン進行・勝敗判定は、対戦エンジン実装後に利用できるようになります。</p>';
+  const a=content.querySelector("#battle-deck-a"), b=content.querySelector("#battle-deck-b");
+  const options=decks.map(d=>'<option value="'+escapeHtml(d.id)+'">'+escapeHtml(d.name)+'（'+deckSize(d)+'/20枚）</option>').join("");
+  a.innerHTML='<option value="">デッキを選択してください</option>'+options;
+  b.innerHTML='<option value="">デッキを選択してください</option>'+options;
+  if(complete[0])a.value=complete[0].id;
+  if(complete[1])b.value=complete[1].id;
+  function info(select,target) {
+    const deck=decks.find(d=>d.id===select.value);
+    target.innerHTML=deck?'<strong>'+deckSize(deck)+' / 20 枚</strong><p>'+deck.cards.length+'種類のカードを登録</p><span class="'+(deckSize(deck)===20?'deck-ready':'deck-incomplete')+'">'+(deckSize(deck)===20?'使用可能':'20枚未完成')+'</span>':'デッキを選択してください。';
+  }
+  const ia=content.querySelector("#battle-info-a"), ib=content.querySelector("#battle-info-b");
+  const status=content.querySelector("#battle-status");
+  const refresh=()=>{info(a,ia);info(b,ib);status.textContent="それぞれのCPUに使用させるデッキを選択してください。";};
+  a.addEventListener("change",refresh); b.addEventListener("change",refresh); refresh();
+  content.querySelector("#battle-ready").addEventListener("click",()=>{
+    const da=decks.find(d=>d.id===a.value), db=decks.find(d=>d.id===b.value);
+    if(!da||!db){status.textContent="CPU 1とCPU 2のデッキを選択してください。";return;}
+    if(da.id===db.id){status.textContent="異なるデッキを2つ選択してください。";return;}
+    if(deckSize(da)!==20||deckSize(db)!==20){status.textContent="両方のデッキを20枚に完成させてください。";return;}
+    try{localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU"}));}catch{}
+    status.textContent="準備確認完了："+da.name+" 対 "+db.name+"。対戦エンジンは次の実装段階です。";
+  });
+}
+
 document.querySelectorAll(".nav-item").forEach(button => {
   button.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach(item => item.classList.remove("active"));
@@ -413,6 +447,7 @@ document.querySelectorAll(".nav-item").forEach(button => {
     if (page === "home") { location.reload(); return; }
     if (page === "cards") { renderCards(); return; }
     if (page === "decks") { renderDecks(); return; }
+    if (page === "battle") { renderBattle(); return; }
     const [title, description] = pageInfo[page];
     content.innerHTML = `<div class="welcome-card"><p class="eyebrow">UNDER DEVELOPMENT</p><h1>${title}</h1><p class="muted">${description}</p><div class="status-row"><span class="status-dot"></span> 開発予定</div></div>`;
   });
