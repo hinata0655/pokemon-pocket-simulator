@@ -422,7 +422,7 @@ function renderBattle() {
     return issues;
   };
   const complete=decks.filter(d=>deckIssues(d).length===0);
-  content.innerHTML='<div class="page-intro"><p class="eyebrow">BATTLE SETUP</p><h1>対戦準備</h1><p class="muted">CPU対CPU形式の対戦準備画面です。完成した20枚デッキを2つ選択します。</p></div><div class="battle-setup"><section class="deck-panel"><p class="eyebrow">PLAYER 1</p><h2>CPU 1</h2><label for="battle-deck-a">使用デッキ</label><select id="battle-deck-a" class="battle-select"></select><div id="battle-info-a" class="battle-deck-info"></div></section><div class="battle-versus">VS</div><section class="deck-panel"><p class="eyebrow">PLAYER 2</p><h2>CPU 2</h2><label for="battle-deck-b">使用デッキ</label><select id="battle-deck-b" class="battle-select"></select><div id="battle-info-b" class="battle-deck-info"></div></section></div><section class="deck-panel battle-actions"><div id="battle-status" class="battle-status"></div><button id="battle-ready" class="primary-button">対戦の初期状態を作成</button></section><section id="battle-board" class="deck-panel battle-board" hidden></section><p class="data-note">今回は山札のシャッフルと初期手札の生成までを実装します。場への配置、エネルギー、ワザ、CPU判断、勝敗判定は今後追加します。</p>';
+  content.innerHTML='<div class="page-intro"><p class="eyebrow">BATTLE SETUP</p><h1>対戦準備</h1><p class="muted">CPU対CPU形式の対戦準備画面です。完成した20枚デッキを2つ選択します。</p></div><div class="battle-setup"><section class="deck-panel"><p class="eyebrow">PLAYER 1</p><h2>CPU 1</h2><label for="battle-deck-a">使用デッキ</label><select id="battle-deck-a" class="battle-select"></select><div id="battle-info-a" class="battle-deck-info"></div></section><div class="battle-versus">VS</div><section class="deck-panel"><p class="eyebrow">PLAYER 2</p><h2>CPU 2</h2><label for="battle-deck-b">使用デッキ</label><select id="battle-deck-b" class="battle-select"></select><div id="battle-info-b" class="battle-deck-info"></div></section></div><section class="deck-panel battle-actions"><div id="battle-status" class="battle-status"></div><button id="battle-ready" class="primary-button">対戦の初期状態を作成</button></section><section id="battle-board" class="deck-panel battle-board" hidden></section><p class="data-note">山札のシャッフル、たねポケモンを含む初期手札、バトル場1匹とベンチ最大3匹の自動配置まで実装しています。ターン進行などは今後追加します。</p>';
   const a=content.querySelector("#battle-deck-a"), b=content.querySelector("#battle-deck-b");
   const options=decks.map(d=>'<option value="'+escapeHtml(d.id)+'">'+escapeHtml(d.name)+'（'+deckSize(d)+'/20枚）</option>').join("");
   a.innerHTML='<option value="">デッキを選択してください</option>'+options;
@@ -472,18 +472,28 @@ function renderBattle() {
         const basic=cards.splice(basicIndex,1)[0];
         hand=[basic,...cards.splice(0,4)];
       }
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active:null,bench:[],discard:[],points:0,mulligans};
+      // 初期配置：たねポケモン1匹をバトル場、残り最大3匹をベンチへ置く。
+      const basicIndexes=hand.map((id,index)=>isBasicPokemon(id)?index:-1).filter(index=>index>=0);
+      const activeIndex=basicIndexes[0];
+      const active=hand.splice(activeIndex,1)[0];
+      const bench=[];
+      while(bench.length<3){
+        const nextIndex=hand.findIndex(isBasicPokemon);
+        if(nextIndex<0)break;
+        bench.push(hand.splice(nextIndex,1)[0]);
+      }
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,discard:[],points:0,mulligans};
     };
-    const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"opening-hand",turn:0,currentPlayer:null,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
+    const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"ready",turn:0,currentPlayer:null,players:[makePlayer(da),makePlayer(db)],createdAt:new Date().toISOString()};
     try{
       localStorage.setItem("pokemon-pocket-simulator-battle-setup-v1",JSON.stringify({player1DeckId:da.id,player2DeckId:db.id,mode:"CPU-vs-CPU",preparedAt:match.createdAt}));
       localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));
     }catch{status.textContent="対戦データを保存できませんでした。ブラウザの保存設定を確認してください。";return;}
-    status.textContent="初期手札を生成しました。CPU 1・CPU 2ともに、たねポケモンを含む5枚です。";
+    status.textContent="初期配置が完了しました。両CPUのバトル場とベンチを準備しました。";
     const board=content.querySelector("#battle-board");
     const cardLabel=id=>{const card=allCards.find(c=>c.id===id);return card?card.name:id;};
     board.hidden=false;
-    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">バトル場：未配置　ベンチ：0枚　ポイント：0</p></div>").join("")+"<p class=\"data-note\">初期手札を作成した状態です。ゲームの開始処理やカード配置はまだ行っていません。</p>";
+    board.innerHTML="<h2>対戦初期状態</h2>"+match.players.map((player,index)=>"<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+(player.bench.length?player.bench.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join(""):"<span class=\"muted\">なし</span>")+"</div></div></div><p><strong>手札に残ったカード</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント：0</p></div>").join("")+"<p class=\"data-note\">両CPUの初期配置が完了しました。次は先攻・後攻の決定とターン進行を実装します。</p>";
   });
 }
 
