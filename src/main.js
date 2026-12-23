@@ -13,6 +13,14 @@ function normalizeId(card) {
   if (card.id) return String(card.id).toUpperCase();
   return `${card.set}-${String(card.number).padStart(3, "0")}`.toUpperCase();
 }
+function jaType(value) {
+  const key = String(value ?? "").toLowerCase();
+  return ({grass:"草",fire:"炎",water:"水",lightning:"雷",psychic:"超",fighting:"闘",darkness:"悪",metal:"鋼",dragon:"竜",colorless:"無"})[key] || value || "";
+}
+function jaStage(value) {
+  const key = String(value ?? "").toLowerCase();
+  return ({basic:"たね","1":"1進化","stage 1":"1進化","2":"2進化","stage 2":"2進化"})[key] || value || "";
+}
 function costText(cost) {
   return Array.isArray(cost) ? cost.map(x => ({Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Dragon:"竜",Colorless:"無"}[x] || x)).join("・") : "";
 }
@@ -40,7 +48,7 @@ function renderCards() {
   function draw() {
     const q = search.value.trim().toLocaleLowerCase("ja");
     const filtered = allCards.filter(card => {
-      const searchText = [card.name, card.id, card.set, card.setName, ...(card.attacks || []).map(a => a.name)].join(" ").toLocaleLowerCase("ja");
+      const searchText = [card.name, card.id, card.set, card.setName, ...(card.attacks || []).flatMap(a => [a.name, a.effect]), ...(card.abilities || []).flatMap(a => [a.name, a.effect]), card.effect].join(" ").toLocaleLowerCase("ja");
       const hasSet = !set.value || (card.versions || []).some(v => v.set === set.value);
       return (!q || searchText.includes(q)) && (!category.value || card.category === category.value) && hasSet;
     });
@@ -65,6 +73,7 @@ function renderCards() {
             ${card.retreatCost !== undefined && card.retreatCost !== null ? `<p class="card-stats">にげる：${escapeHtml(card.retreatCost)}</p>` : ""}
             ${card.hp && !card.health ? `<p class="card-stats">HP ${escapeHtml(card.hp)}</p>` : ""}
             ${extraDetails ? `<div class="card-effects">${abilities}${attacks}${trainer}</div>` : '<p class="card-stats effect-missing">効果データ未照合</p>'}
+            ${!card.matchedMechanics ? '<p class="card-stats effect-missing">対戦効果データ：未照合（効果を推測で補っていません）</p>' : '<p class="card-stats">対戦効果データ：照合済み</p>'}
             ${(card.versions || []).length > 1 ? `<p class="card-versions">同じ性能の収録：${escapeHtml(versions)}</p>` : ""}
           </div>
         </article>`;
@@ -108,15 +117,15 @@ function renderCards() {
       const mechanic = mechanics.get(id) || {};
       const duplicateIds = Array.isArray(mechanic.duplicate_ids) && mechanic.duplicate_ids.length ? mechanic.duplicate_ids.slice().sort() : [id];
       const groupKey = duplicateIds.join("|");
-      const type = mechanic.kind || (detail.type === "pokemon" ? "pokemon" : "unknown");
-      const categoryName = ({pokemon:"ポケモン",item:"グッズ",supporter:"サポート",tool:"ポケモンのどうぐ",stadium:"スタジアム",fossil:"化石",unknown:"その他"})[type];
+      const type = mechanic.kind || (detail.type === "pokemon" ? "pokemon" : detail.type === "trainer" ? "trainer" : "unknown");
+      const categoryName = ({pokemon:"ポケモン",item:"グッズ",supporter:"サポート",tool:"ポケモンのどうぐ",stadium:"スタジアム",fossil:"化石",trainer:"トレーナーズ（詳細未照合）",unknown:"その他"})[type];
       const enriched = {
         ...card, ...detail, id, category: categoryName,
         name: card.name || data.localizations?.[mechanic.name]?.JA || mechanic.name || detail.name || id,
         health: detail.health ?? detail.hp ?? mechanic.hp,
-        element: ({Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Dragon:"竜",Colorless:"無"})[detail.element || mechanic.type] || detail.element || mechanic.type,
-        stage: ({Basic:"たね", "Stage 1":"1進化", "Stage 2":"2進化"})[detail.stage || mechanic.stage] || detail.stage || mechanic.stage,
-        weakness: ({Grass:"草",Fire:"炎",Water:"水",Lightning:"雷",Psychic:"超",Fighting:"闘",Darkness:"悪",Metal:"鋼",Dragon:"竜",Colorless:"無"})[detail.weakness || mechanic.weakness] || detail.weakness || mechanic.weakness,
+        element: jaType(detail.element || mechanic.type),
+        stage: jaStage(detail.stage ?? mechanic.stage),
+        weakness: jaType(detail.weakness || mechanic.weakness),
         retreatCost: detail.retreatCost ?? detail.retreat ?? mechanic.retreat,
         evolves_from: mechanic.evolves_from || null,
         attacks: mechanic.attacks || [],
