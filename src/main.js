@@ -508,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),activePlayedThisTurn:false,evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -522,6 +522,7 @@ function renderBattle() {
       player.evolvedThisTurn=false;
       player.benchEvolvedThisTurn=(player.bench||[]).map(()=>false);
       player.benchPlayedThisTurn=(player.bench||[]).map(()=>false);
+      player.activePlayedThisTurn=false;
       player.attachedThisTurn=false;
       player.attackUsedThisTurn=false;
       player.retreatUsedThisTurn=false;
@@ -574,8 +575,8 @@ function renderBattle() {
         const candyOptions=player.hand.map((id,handIndex)=>({id,handIndex,card:allCards.find(card=>card.id===id)})).filter(item=>item.card&&item.card.category==="グッズ"&&/^(ふしぎなアメ|rare candy)$/i.test(String(item.card.name||"").trim()));
         const canCandyEvolve=(baseId,used)=>{const base=allCards.find(card=>card.id===baseId);return player.turnsTaken>=2&&!used&&base?.category==="ポケモン"&&(/たね|basic/i.test(String(base.stage||""))||String(base.stage||"").toLocaleLowerCase("ja")==="basic");};
         const candyEvolutionButtons=(target,baseId,used,benchIndex=null)=>candyOptions.flatMap(candy=>evolutionOptions.filter(item=>isEvolutionStage(item.card,2)&&canCandyEvolve(baseId,used)&&(()=>{const stage1=allCards.find(card=>card.category==="ポケモン"&&isEvolutionStage(card,1)&&sameCardName(card.name,item.card.evolves_from));return sameCardName(item.card.evolves_from,allCards.find(card=>card.id===baseId)?.name)||!!(stage1&&sameCardName(stage1.evolves_from,allCards.find(card=>card.id===baseId)?.name));})()).map(item=>"<button class=\"subtle-button\" data-rare-candy-target=\""+target+"\" data-candy-index=\""+candy.handIndex+"\" data-evolution-index=\""+item.handIndex+"\" "+(benchIndex===null?"":"data-bench-index=\""+benchIndex+"\"")+" data-player-index=\""+index+"\">ふしぎなアメ："+escapeHtml(item.card.name)+"に進化</button>")).join("");
-        const activeEvolutionButtons=evolutionOptions.filter(item=>canEvolveBase(player.active,player.evolvedThisTurn)&&sameCardName(item.card.evolves_from,activeCard?.name)).map(item=>"<button class=\"subtle-button\" data-evolve-target=\"active\" data-hand-index=\""+item.handIndex+"\" data-player-index=\""+index+"\">"+escapeHtml(item.card.name)+"に進化</button>").join("");
-        const activeCandyButtons=candyEvolutionButtons("active",player.active,player.evolvedThisTurn);
+        const activeEvolutionButtons=evolutionOptions.filter(item=>canEvolveBase(player.active,player.evolvedThisTurn||player.activePlayedThisTurn)&&sameCardName(item.card.evolves_from,activeCard?.name)).map(item=>"<button class=\"subtle-button\" data-evolve-target=\"active\" data-hand-index=\""+item.handIndex+"\" data-player-index=\""+index+"\">"+escapeHtml(item.card.name)+"に進化</button>").join("");
+        const activeCandyButtons=candyEvolutionButtons("active",player.active,player.evolvedThisTurn||player.activePlayedThisTurn);
         const attacksHtml=(activeCard?.attacks||[]).map((attack,attackIndex)=>{
           const cost=attackCost(attack),payable=canPayAttack(player,attack);
           const disabled=!isCurrent||player.attackUsedThisTurn||!payable;
@@ -723,7 +724,7 @@ function renderBattle() {
         player.benchDamage.push(player.activeDamage||0);
         player.benchStacks.push(player.activeStack||[]);
         player.benchEvolvedThisTurn.push(player.evolvedThisTurn||false);
-        player.benchPlayedThisTurn.push(false);
+        player.benchPlayedThisTurn.push(player.activePlayedThisTurn||false);
         player.active=nextActive;
         player.activeEnergy=nextEnergy;
         player.activeDamage=nextDamage;
