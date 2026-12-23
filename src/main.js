@@ -566,7 +566,7 @@ function renderBattle() {
         }).join("");
         const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")).join(""):"<span class='muted'>なし</span>";
         return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><p>受けているダメージ："+player.activeDamage+"（HP："+(activeCard?.hp??"不明")+"）</p>"+activeButton+"<div class=\"battle-attack-options\"><strong>ワザ</strong>"+(attacksHtml||"<p class=\"muted\">登録されたワザがありません。</p>")+(player.attackUsedThisTurn?"<p class=\"muted\">このターンは攻撃済みです。</p>":"")+"</div></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map(id=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>").join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
-      }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\">ターン終了・次のCPUへ</button></div><h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギー生成・手動付与・ワザのエネルギーコスト判定・基本ダメージ処理を実装済みです。弱点・効果・きぜつ処理・CPUの自動判断はまだ未実装です。</p>";
+      }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\" "+(match.status==="finished"?"disabled":"")+">ターン終了・次のCPUへ</button></div>"+(match.status==="finished"?"<p class=\"deck-ready\">対戦終了：CPU "+((match.winner??0)+1)+"の勝利</p>":"")+"<h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギー生成・手動付与・ワザのコスト判定・弱点（+20）・きぜつ・ポイント計算を実装しています。抵抗力はありません。ワザや特性の個別効果、CPUの自動判断はまだ未実装です。</p>";
       board.querySelectorAll("[data-attack-index]").forEach(button=>button.addEventListener("click",()=>{
         const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
         if(playerIndex!==match.currentPlayer||player.attackUsedThisTurn)return;
@@ -574,10 +574,42 @@ function renderBattle() {
         const attack=activeCard?.attacks?.[Number(button.dataset.attackIndex)];
         if(!attack||!canPayAttack(player,attack))return;
         const opponent=match.players[1-playerIndex];
-        const amount=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
+        const defenderCard=allCards.find(card=>card.id===opponent.active);
+        const rawDamage=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
+        // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
+        const weakness=defenderCard?.weakness||"";
+        const attackerType=activeCard?.element||"";
+        const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
+        const amount=rawDamage+weaknessBonus;
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         player.attackUsedThisTurn=true;
-        match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+(amount?amount+"ダメージを与えました。":"ダメージ数値なし。"));
+        match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+amount+"ダメージ"+(weaknessBonus?"（弱点 "+weaknessBonus+" 追加）":"")+"を与えました。");
+        const defenderHp=Number(defenderCard?.health??defenderCard?.hp??0);
+        if(defenderHp>0&&opponent.activeDamage>=defenderHp){
+          const knockedOutId=opponent.active;
+          const prize= /\bex\b/i.test(String(defenderCard?.name||""))?2:1;
+          player.points+=prize;
+          opponent.discard.push(knockedOutId);
+          opponent.discard.push(...(opponent.activeEnergy||[]).map(type=>"エネルギー:"+type));
+          match.log.push(opponent.deckName+"："+cardLabel(knockedOutId)+"がきぜつ。CPU "+(playerIndex+1)+"が"+prize+"ポイント獲得しました。");
+          opponent.activeEnergy=[];
+          opponent.activeDamage=0;
+          if(opponent.bench.length){
+            opponent.active=opponent.bench.shift();
+            opponent.activeEnergy=opponent.benchEnergy.shift()||[];
+            opponent.benchEnergy=opponent.benchEnergy||[];
+            match.log.push(opponent.deckName+"："+cardLabel(opponent.active)+"をバトル場に出しました。");
+          }else{
+            match.status="finished";
+            match.winner=playerIndex;
+            match.log.push("ベンチポケモンがいないため、CPU "+(playerIndex+1)+"の勝利です。");
+          }
+          if(player.points>=3){
+            match.status="finished";
+            match.winner=playerIndex;
+            match.log.push("3ポイントに到達したため、CPU "+(playerIndex+1)+"の勝利です。");
+          }
+        }
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       }));
@@ -592,6 +624,7 @@ function renderBattle() {
         renderBoard();
       }));
       board.querySelector("#battle-next-turn").addEventListener("click",()=>{
+        if(match.status==="finished")return;
         match.currentPlayer=1-match.currentPlayer;match.turn++;
         drawOne(match.players[match.currentPlayer]);beginEnergyTurn(match.players[match.currentPlayer],match.currentPlayer);
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
