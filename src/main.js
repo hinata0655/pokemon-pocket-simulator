@@ -8,7 +8,7 @@ const pageInfo = {
 function renderCards() {
   content.innerHTML = `
     <div class="page-intro"><p class="eyebrow">CARD DATABASE</p><h1>カード一覧</h1>
-    <p class="muted">ポケポケに実装されている全カードを対象にします。通常カード・別イラスト・レアリティ違い・プロモ・トレーナーズを、カードごとに区別して登録します。</p></div>
+    <p class="muted">ポケポケに実装されている全カードを対象にします。全種類のカードを対象にし、性能が同じレアリティ違い・別イラストは重複登録せず、同じカードとしてまとめます。効果や性能が異なるカードは別々に登録します。</p></div>
     <div class="card-tools">
       <input id="card-search" type="search" placeholder="カード名・カード番号で検索" aria-label="カード検索">
       <select id="card-category" aria-label="カード種類"><option value="">すべての種類</option><option>ポケモン</option><option>グッズ</option><option>サポート</option><option>ポケモンのどうぐ</option><option>スタジアム</option></select>
