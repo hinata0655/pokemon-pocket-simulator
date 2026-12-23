@@ -19,15 +19,15 @@ function cardCategory(card) {
 function renderCards() {
   content.innerHTML = `
     <div class="page-intro"><p class="eyebrow">CARD DATABASE</p><h1>カード一覧</h1>
-    <p class="muted">ポケポケに実装された全カードを対象にします。性能が同一のレアリティ違い・別イラストは統合する方針です。効果情報まで照合できるまでは、誤統合を避けるためカード番号単位で表示します。</p></div>
+    <p class="muted">全カードを対象に、HP・タイプ・進化段階・弱点・にげるエネルギーなどの情報を表示します。同じ性能のレアリティ違い・別イラストは、効果を照合してから統合します。</p></div>
     <div class="card-tools">
-      <input id="card-search" type="search" placeholder="カード名・カード番号で検索" aria-label="カード検索">
-      <select id="card-category" aria-label="カード種類"><option value="">すべての種類</option><option value="ポケモン">ポケモン</option><option value="トレーナーズ">トレーナーズ</option></select>
-      <select id="card-set" aria-label="収録パック"><option value="">すべてのパック</option></select>
+      <input id="card-search" type="search" placeholder="カード名・番号で検索" aria-label="カード検索">
+      <select id="card-category"><option value="">すべての種類</option><option value="ポケモン">ポケモン</option><option value="トレーナーズ">トレーナーズ</option></select>
+      <select id="card-set"><option value="">すべてのパック</option></select>
     </div>
-    <div class="catalog-status" id="catalog-status">日本語カードデータを取得しています…</div>
+    <div class="catalog-status" id="catalog-status">カードの詳細データを取得しています…</div>
     <div class="card-results" id="card-results"></div>
-    <p class="data-note">カード情報の出典：オープンソースの Pokémon TCG Pocket Card Database。非公式データのため、未収録・誤記がないか継続して確認します。</p>`;
+    <p class="data-note">カードデータは公開データベースを参照しています。技・特性・カード効果の完全な収録状況は、別途照合していきます。</p>`;
   const search = document.querySelector("#card-search");
   const category = document.querySelector("#card-category");
   const set = document.querySelector("#card-set");
@@ -36,7 +36,7 @@ function renderCards() {
   function draw() {
     const q = search.value.trim().toLocaleLowerCase("ja");
     const filtered = allCards.filter(card =>
-      (!q || [card.name, card.number, card.set].some(v => String(v || "").toLocaleLowerCase("ja").includes(q))) &&
+      (!q || [card.name, card.number, card.set, card.setName].some(v => String(v || "").toLocaleLowerCase("ja").includes(q))) &&
       (!category.value || card.category === category.value) &&
       (!set.value || card.set === set.value)
     );
@@ -44,39 +44,45 @@ function renderCards() {
     results.innerHTML = filtered.length ? filtered.map(card => `
       <article class="catalog-card">
         <div class="card-placeholder">🃏</div>
-        <div class="catalog-card-info"><strong>${escapeHtml(card.name)}</strong><p>${escapeHtml(card.setName || card.set)} · No.${escapeHtml(card.number)}</p><span class="card-type">${escapeHtml(card.category)}</span></div>
+        <div class="catalog-card-info"><strong>${escapeHtml(card.name)}</strong>
+        <p>${escapeHtml(card.setName || card.set)} · No.${escapeHtml(card.number)}</p>
+        <span class="card-type">${escapeHtml(card.category)}</span>
+        ${card.health ? `<p class="card-stats">HP ${escapeHtml(card.health)} · ${escapeHtml(card.element || "タイプ不明")}</p>` : ""}
+        ${card.stage ? `<p class="card-stats">進化段階：${escapeHtml(card.stage)}</p>` : ""}
+        ${card.weakness ? `<p class="card-stats">弱点：${escapeHtml(card.weakness)}</p>` : ""}
+        ${card.retreatCost !== undefined ? `<p class="card-stats">にげる：${escapeHtml(card.retreatCost)}</p>` : ""}
+        </div>
       </article>`).join("") : '<p class="empty-state">該当するカードはありません。</p>';
   }
-  [search, category, set].forEach(el => el.addEventListener("input", draw));
-  set.addEventListener("change", draw);
-  fetch(CARD_SOURCE).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(async raw => {
-    const rows = Array.isArray(raw) ? raw : (raw.cards || []);
+  Promise.all([
+    fetch("https://cdn.jsdelivr.net/npm/pokemon-tcg-pocket-database/dist/cards.ja.json").then(r => {if(!r.ok) throw Error("Japanese card list"); return r.json();}),
+    fetch("https://cdn.jsdelivr.net/npm/pokemon-tcg-pocket-database/dist/cards.extra.json").then(r => {if(!r.ok) throw Error("Detailed card list"); return r.json();}),
+    fetch("https://cdn.jsdelivr.net/npm/pokemon-tcg-pocket-database/dist/sets.json").then(r => r.ok ? r.json() : {})
+  ]).then(([basicRaw, extraRaw, setsData]) => {
+    const basic = Array.isArray(basicRaw) ? basicRaw : (basicRaw.cards || []);
+    const extra = Array.isArray(extraRaw) ? extraRaw : (extraRaw.cards || []);
+    const details = new Map(extra.map(c => [`${c.set}-${c.number}`, c]));
     const setNames = new Map();
-    try {
-      const setsResponse = await fetch("https://cdn.jsdelivr.net/npm/pokemon-tcg-pocket-database/dist/sets.json");
-      if (setsResponse.ok) {
-        const setsData = await setsResponse.json();
-        Object.values(setsData).flat().forEach(s => setNames.set(s.code, s.name?.ja || s.code));
-      }
-    } catch {}
-    // Keep one catalog entry per printed card identity. Performance-based merging
-    // is performed only after full effect text is available and compared.
+    Object.values(setsData).flat().forEach(s => setNames.set(s.code, s.name?.ja || s.code));
     const unique = new Map();
-    rows.forEach(card => {
-      const key = [card.set, card.number].join("-");
-      if (!unique.has(key)) unique.set(key, {
-        ...card, category: card.type === "pokemon" ? "ポケモン" : "トレーナーズ",
+    basic.forEach(card => {
+      const key = `${card.set}-${card.number}`;
+      if (unique.has(key)) return;
+      const detail = details.get(key) || {};
+      unique.set(key, {
+        ...card, ...detail, name: card.name || detail.name,
+        category: detail.type === "pokemon" ? "ポケモン" : "トレーナーズ",
         setName: setNames.get(card.set) || card.set
       });
     });
-    allCards = [...unique.values()].sort((a,b) => a.name.localeCompare(b.name,"ja"));
+    allCards = [...unique.values()].sort((a,b) => String(a.name).localeCompare(String(b.name),"ja"));
     [...new Set(allCards.map(c => c.set))].sort().forEach(code => {
       const option = document.createElement("option");
       option.value = code; option.textContent = setNames.get(code) || code; set.append(option);
     });
     draw();
   }).catch(error => {
-    status.textContent = "カードデータの取得に失敗しました。通信環境を確認して再読み込みしてください。";
+    status.textContent = "カードデータを取得できませんでした。通信環境を確認して再読み込みしてください。";
     console.error(error);
   });
 }
