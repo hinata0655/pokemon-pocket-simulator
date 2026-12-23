@@ -91,7 +91,9 @@ function renderCards() {
     ["tools", `${DATA_ROOT}/data/Tools.json`],
     ["stadiums", `${DATA_ROOT}/data/Stadiums.json`],
     ["fossils", `${DATA_ROOT}/data/Fossils.json`],
-    ["localizations", `${DATA_ROOT}/downloads/Localizations.json`]
+    ["localizations", `${DATA_ROOT}/downloads/Localizations.json`],
+    ["gameplayV5", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/cards.gameplay.min.json"],
+    ["collectionV5", "https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/main/data/v5/cards.collection.min.json"]
   ];
   Promise.all(sources.map(async ([key, url]) => {
     const response = await fetch(url);
@@ -110,6 +112,62 @@ function renderCards() {
     addMechanics(data.tools, "tool");
     addMechanics(data.stadiums, "stadium");
     addMechanics(data.fossils, "fossil");
+    // 最新のゲームプレイ用データを優先して、古い効果データを補完・更新する。
+    const normalizeV5SetId = (setCode, number) => {
+      const code = String(setCode || "").toLowerCase();
+      const set = ({pa:"PROMO-A",pb:"PROMO-B",pc:"PROMO-C"})[code] || code.toUpperCase();
+      return `${set}-${String(number).padStart(3, "0")}`.toUpperCase();
+    };
+    const normalizeV5CardId = value => {
+      const id = String(value || "").toLowerCase();
+      return id.replace(/^pa-/, "PROMO-A-").replace(/^pb-/, "PROMO-B-").replace(/^pc-/, "PROMO-C-").toUpperCase();
+    };
+    const energyNames = {G:"Grass",R:"Fire",W:"Water",L:"Lightning",P:"Psychic",F:"Fighting",D:"Darkness",M:"Metal",C:"Colorless"};
+    const v5Kind = card => {
+      if (card.type === "Pokémon") return "pokemon";
+      const subtype = String(card.subtype || "").toLowerCase();
+      if (subtype.includes("supporter")) return "supporter";
+      if (subtype.includes("tool")) return "tool";
+      if (subtype.includes("stadium")) return "stadium";
+      if (subtype.includes("fossil")) return "fossil";
+      return "item";
+    };
+    const toV5Mechanics = card => {
+      const kind = v5Kind(card);
+      const ability = card.ability?.exists ? [{name:card.ability.name || "", effect:card.ability.effect || ""}] : [];
+      const attacks = Object.values(card.attacks || {}).filter(a => a && a.name).map(a => ({
+        name:a.name,
+        cost:Array.from(String(a.cost || "")).map(symbol => energyNames[symbol] || symbol).filter(Boolean),
+        damage:a.damage === null || a.damage === undefined ? "" : String(a.damage),
+        effect:a.effect || ""
+      }));
+      return {
+        ...card,
+        id:normalizeV5CardId(card.id),
+        kind,
+        type:card.subtype || card.type,
+        hp:card.health,
+        retreat:card.retreat,
+        abilities:ability,
+        attacks,
+        effect:card.card_text || ""
+      };
+    };
+    data.gameplayV5.forEach(card => {
+      const id = normalizeV5CardId(card.id);
+      mechanics.set(id, toV5Mechanics(card));
+    });
+    // collectionデータのalternate_versionsは同じ性能の収録違いを明示する。
+    // 収録IDから元カードの効果を参照できるようにする。
+    data.collectionV5.forEach(card => {
+      const sourceId = normalizeV5CardId(card.id);
+      const sourceMechanic = mechanics.get(sourceId);
+      if (!sourceMechanic) return;
+      (card.alternate_versions || []).forEach(version => {
+        const aliasId = normalizeV5SetId(version.set_code, version.id);
+        if (!mechanics.has(aliasId)) mechanics.set(aliasId, {...sourceMechanic, id:aliasId, sourceId});
+      });
+    });
     // 同一性能として明示された別IDにも元カードの効果データを引き継ぐ。
     // IDは大文字に正規化し、既に独立したデータがあるカードは上書きしない。
     [...mechanics.entries()].forEach(([id, card]) => {
@@ -136,6 +194,12 @@ function renderCards() {
       const ra = findRoot(a), rb = findRoot(b);
       if (ra !== rb) { const root = ra < rb ? ra : rb; parent.set(ra, root); parent.set(rb, root); }
     };
+    data.collectionV5.forEach(card => {
+      const sourceId = normalizeV5CardId(card.id);
+      (card.alternate_versions || []).forEach(version => {
+        unionCards(sourceId, normalizeV5SetId(version.set_code, version.id));
+      });
+    });
     mechanics.forEach((card, id) => {
       (Array.isArray(card.duplicate_ids) ? card.duplicate_ids : []).forEach(other => {
         const otherId = String(other).toUpperCase();
