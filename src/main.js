@@ -168,6 +168,15 @@ function renderCards() {
         if (!mechanics.has(aliasId)) mechanics.set(aliasId, {...sourceMechanic, id:aliasId, sourceId});
       });
     });
+    // 日本語カタログではSP1のミュウ3種が負数の番号で表現されるため、
+    // PocketDecks側のSP1-028〜030と同じ性能グループへ対応付ける。
+    const sp1MewMechanic = mechanics.get("SP1-028") || mechanics.get("SP1-029") || mechanics.get("SP1-030");
+    if (sp1MewMechanic) {
+      basic.filter(card => card.set === "SP1" && Number(card.number) < 0).forEach(card => {
+        const aliasId = normalizeId(card);
+        mechanics.set(aliasId, {...sp1MewMechanic, id:aliasId, sourceId:"SP1-028"});
+      });
+    }
     // 同一性能として明示された別IDにも元カードの効果データを引き継ぐ。
     // IDは大文字に正規化し、既に独立したデータがあるカードは上書きしない。
     [...mechanics.entries()].forEach(([id, card]) => {
@@ -199,6 +208,9 @@ function renderCards() {
       (card.alternate_versions || []).forEach(version => {
         unionCards(sourceId, normalizeV5SetId(version.set_code, version.id));
       });
+    });
+    basic.filter(card => card.set === "SP1" && Number(card.number) < 0).forEach(card => {
+      unionCards(normalizeId(card), "SP1-028");
     });
     mechanics.forEach((card, id) => {
       (Array.isArray(card.duplicate_ids) ? card.duplicate_ids : []).forEach(other => {
@@ -256,7 +268,7 @@ function renderCards() {
     });
     const missingRows = [...missingBySet.entries()].sort((a,b) => a[0].localeCompare(b[0], "ja"));
     const mergedPrints = basic.length - allCards.length;
-    coverageReport.innerHTML = `<p>カタログ収録：${basic.length.toLocaleString()}件（レアリティ・再録を含む）</p><p>一覧表示：${allCards.length.toLocaleString()}種類</p><p>同一性能として統合：${mergedPrints.toLocaleString()}件</p><p>効果データ照合済み：${matched.toLocaleString()}件</p><p class="effect-missing">効果データ未照合：${(basic.length-matched).toLocaleString()}件</p><p>統合は mechanics データの duplicate_ids に明示された同一性能カードに基づいています。効果データ未照合のカードは、重複関係が明示されている場合のみ統合しています。</p><p>効果データの元データは2026年5月29日生成分です。新しい収録弾が含まれない可能性があります。</p>${missingRows.length ? `<p><b>未照合カードの収録弾別件数</b></p><ul>${missingRows.map(([code,count]) => `<li>${escapeHtml(setNames.get(code) || code)}（${escapeHtml(code)}）：${count}件</li>`).join("")}</ul>` : "<p>カードIDの未照合はありません。</p>"}`;
+    coverageReport.innerHTML = `<p>カタログ収録：${basic.length.toLocaleString()}件（レアリティ・再録を含む）</p><p>一覧表示：${allCards.length.toLocaleString()}種類</p><p>同一性能として統合：${mergedPrints.toLocaleString()}件</p><p>効果データ照合済み：${matched.toLocaleString()}件</p><p class="effect-missing">効果データ未照合：${(basic.length-matched).toLocaleString()}件</p><p>統合は mechanics データの duplicate_ids に明示された同一性能カードに基づいています。効果データ未照合のカードは、重複関係が明示されている場合のみ統合しています。</p><p>最新のゲームプレイ用データを優先し、alternate_versionsで確認できる同一性能の収録違いも統合しています。参照データに含まれないカードは未照合のまま残しています。</p>${missingRows.length ? `<p><b>未照合カードの収録弾別件数</b></p><ul>${missingRows.map(([code,count]) => `<li>${escapeHtml(setNames.get(code) || code)}（${escapeHtml(code)}）：${count}件</li>`).join("")}</ul>` : "<p>カードIDの未照合はありません。</p>"}`;
     draw();
     status.textContent += ` · 効果データ照合 ${matched.toLocaleString()} / ${basic.length.toLocaleString()} 件 · 同一性能を ${mergedPrints.toLocaleString()} 件統合`;
     if (missingRows.length) status.textContent += ` · 未照合 ${basic.length-matched} 枚`;
