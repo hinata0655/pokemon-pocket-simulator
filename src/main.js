@@ -681,6 +681,47 @@ function renderBattle() {
           }
           effectHandled=true;
         }
+        // 自分のバトル場のエネルギーをトラッシュする単純な効果。
+        const discardOwnEnergy=effect.match(/^discard (all|an?|one) energy from your active pok[eé]mon\.?$/i);
+        if(discardOwnEnergy){
+          const energies=player.activeEnergy||[];
+          const count=discardOwnEnergy[1].toLowerCase()==="all"?energies.length:Math.min(1,energies.length);
+          const removed=energies.splice(0,count);
+          player.discard.push(...removed.map(type=>"エネルギー:"+type));
+          match.log.push("カード効果：バトル場の"+cardLabel(player.active)+"からエネルギー"+removed.length+"個をトラッシュしました。");
+          effectHandled=true;
+        }
+        // 入れ替え先の選択を要求しない単純な入れ替え効果は、候補からランダムに選ぶ。
+        const switchOwn=/^switch your active pok[eé]mon with 1 of your benched pok[eé]mon\.?$/i.test(effect);
+        const switchOpponent=/^switch your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon\.?$/i.test(effect);
+        if(switchOwn||switchOpponent){
+          const targetPlayer=switchOpponent?match.players[1-playerIndex]:player;
+          if(targetPlayer?.bench?.length){
+            const index=Math.floor(Math.random()*targetPlayer.bench.length);
+            const nextActive=targetPlayer.bench.splice(index,1)[0];
+            const nextEnergy=(targetPlayer.benchEnergy||[]).splice(index,1)[0]||[];
+            const nextDamage=(targetPlayer.benchDamage||[]).splice(index,1)[0]||0;
+            const nextStack=(targetPlayer.benchStacks||[]).splice(index,1)[0]||[];
+            const nextEvolved=(targetPlayer.benchEvolvedThisTurn||[]).splice(index,1)[0]||false;
+            const nextPlayed=(targetPlayer.benchPlayedThisTurn||[]).splice(index,1)[0]||false;
+            targetPlayer.bench.push(targetPlayer.active);
+            targetPlayer.benchEnergy.push(targetPlayer.activeEnergy||[]);
+            targetPlayer.benchDamage.push(targetPlayer.activeDamage||0);
+            targetPlayer.benchStacks.push(targetPlayer.activeStack||[]);
+            targetPlayer.benchEvolvedThisTurn.push(targetPlayer.evolvedThisTurn||false);
+            targetPlayer.benchPlayedThisTurn.push(targetPlayer.activePlayedThisTurn||false);
+            targetPlayer.active=nextActive;
+            targetPlayer.activeEnergy=nextEnergy;
+            targetPlayer.activeDamage=nextDamage;
+            targetPlayer.activeStack=nextStack;
+            targetPlayer.evolvedThisTurn=nextEvolved;
+            targetPlayer.activePlayedThisTurn=nextPlayed;
+            match.log.push("カード効果："+(switchOpponent?"相手":"自分")+"のバトル場を"+cardLabel(nextActive)+"に入れ替えました。");
+          }else{
+            match.log.push("カード効果：入れ替え先のベンチポケモンがいませんでした。");
+          }
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
