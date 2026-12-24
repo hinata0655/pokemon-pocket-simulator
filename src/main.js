@@ -595,7 +595,6 @@ function renderBattle() {
         if(isSupporter&&player.supporterUsedThisTurn)return;
         if(/^(ふしぎなアメ|rare candy)$/i.test(String(card.name||"").trim()))return;
         player.hand.splice(handIndex,1);
-        player.discard.push(cardId);
         if(isSupporter)player.supporterUsedThisTurn=true;
         const effect=String(card.effect||"").trim();
         match.log.push(player.deckName+"："+card.name+(isSupporter?"（サポート）":"（グッズ）")+"を使用しました。");
