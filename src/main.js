@@ -637,27 +637,49 @@ function renderBattle() {
           for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
           effectHandled=true;
         }
-        // エネルギーゾーンの指定タイプを、明確な対象へ1個つける効果のみ対応。
-        const energyEffect=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your (active pok[eé]mon|1 of your pok[eé]mon)\.?$/i);
-        if(energyEffect){
-          const energyCode=energyEffect[1].toUpperCase();
-          const energyType=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼"})[energyCode];
-          const targetText=energyEffect[2].toLowerCase();
+        // エネルギーゾーン／トラッシュから、指定タイプのエネルギーを付与する単純な効果。
+        const energyTypeByCode={G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼"};
+        const zoneEnergy=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your (active pok[eé]mon|1 of your benched \[[GRWLPFDM]\] pok[eé]mon)\.?$/i);
+        const discardEnergy=effect.match(/^attach a \[([GRWLPFDM])\] energy from your discard pile to your active pok[eé]mon\.?$/i);
+        if(zoneEnergy){
+          const energyType=energyTypeByCode[zoneEnergy[1].toUpperCase()];
           const available=player.energyZone?.available;
-          if(available===energyType){
-            if(targetText.includes("active")){
-              player.activeEnergy=player.activeEnergy||[];
-              player.activeEnergy.push(energyType);
-              player.energyZone.available=null;
-              match.log.push("カード効果："+energyType+"エネルギーをバトル場の"+cardLabel(player.active)+"につけました。");
-              effectHandled=true;
-            }else{
-              match.log.push("カード効果：対象を選ぶ必要があるため、このエネルギー付与は自動処理していません。");
-            }
-          }else{
+          if(available!==energyType){
             match.log.push("カード効果：エネルギーゾーンに指定された"+energyType+"エネルギーがないため、付与できませんでした。");
             effectHandled=true;
+          }else if(zoneEnergy[2].toLowerCase().includes("active")){
+            player.activeEnergy=player.activeEnergy||[];
+            player.activeEnergy.push(energyType);
+            player.energyZone.available=null;
+            match.log.push("カード効果："+energyType+"エネルギーをバトル場の"+cardLabel(player.active)+"につけました。");
+            effectHandled=true;
+          }else{
+            const requiredType=energyTypeByCode[zoneEnergy[2].match(/\\[([GRWLPFDM])\\]/i)?.[1]?.toUpperCase()||""];
+            const candidates=player.bench.map((id,index)=>({id,index,card:allCards.find(item=>item.id===id)}))
+              .filter(item=>item.card&&jaType(item.card.element)===requiredType);
+            if(candidates.length){
+              const target=candidates[Math.floor(Math.random()*candidates.length)];
+              player.benchEnergy[target.index]=player.benchEnergy[target.index]||[];
+              player.benchEnergy[target.index].push(energyType);
+              player.energyZone.available=null;
+              match.log.push("カード効果："+energyType+"エネルギーをベンチの"+cardLabel(target.id)+"につけました。");
+            }else{
+              match.log.push("カード効果：指定タイプのベンチポケモンがいないため、エネルギーをつけられませんでした。");
+            }
+            effectHandled=true;
           }
+        }else if(discardEnergy){
+          const energyType=energyTypeByCode[discardEnergy[1].toUpperCase()];
+          const discardIndex=(player.discard||[]).findIndex(item=>item==="エネルギー:"+energyType);
+          if(discardIndex>=0){
+            player.discard.splice(discardIndex,1);
+            player.activeEnergy=player.activeEnergy||[];
+            player.activeEnergy.push(energyType);
+            match.log.push("カード効果：トラッシュから"+energyType+"エネルギーをバトル場の"+cardLabel(player.active)+"につけました。");
+          }else{
+            match.log.push("カード効果：トラッシュに指定された"+energyType+"エネルギーがありませんでした。");
+          }
+          effectHandled=true;
         }
         player.discard.push(cardId);
         if(!effectHandled){
