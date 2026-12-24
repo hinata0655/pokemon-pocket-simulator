@@ -805,7 +805,7 @@ function renderBattle() {
         let conditionalBonus=0;
         const attackEffect=String(attack.effect||"").trim();
         const opponentActive=allCards.find(card=>card.id===opponent.active);
-        const isExCard=c=>!!(c?.ex||c?.mega||/(?:\\bex\\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
+        const isExCard=c=>!!(c?.ex||c?.mega||/(?:\bex\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
         const evaluateAttackCondition=raw=>{
           const condition=String(raw||"").trim().replace(/[.]$/,"").toLowerCase();
           if(/^(?:your opponent's active pok[eé]mon is a pok[eé]mon ex|the opponent's active pok[eé]mon is a pok[eé]mon ex)$/.test(condition))return isExCard(opponentActive);
@@ -815,7 +815,7 @@ function renderBattle() {
           if(/^your opponent has [0-9]+ or more pok[eé]mon in play$/.test(condition))return 1+(opponent.bench||[]).length>=Number(condition.match(/[0-9]+/)[0]);
           return null;
         };
-        const conditionDamage=attackEffect.match(/^if[ ]+(.+?),[ ]+this attack does[ ]+([0-9]+)[ ]+more damage\\.?$/i);
+        const conditionDamage=attackEffect.match(/^if[ ]+(.+?),[ ]+this attack does[ ]+([0-9]+)[ ]+more damage\.?$/i);
         if(conditionDamage){
           const conditions=conditionDamage[1].split(/[ ]+and[ ]+/i);
           const results=conditions.map(evaluateAttackCondition);
@@ -824,15 +824,15 @@ function renderBattle() {
           match.log.push("ワザ条件："+(results.some(value=>value===null)?"未対応の条件を含むため追加ダメージを適用しません。":conditionMet?"すべて成立。追加ダメージ"+conditionDamage[2]+"。":"条件不成立。追加ダメージなし。"));
         }
         // 自分の場のポケモン数に応じた追加ダメージ。
-        const perPokemon=attackEffect.match(/^this attack does[ ]+([0-9]+)[ ]+more damage for each of your pok[eé]mon in play\\.?$/i);
+        const perPokemon=attackEffect.match(/^this attack does[ ]+([0-9]+)[ ]+more damage for each of your pok[eé]mon in play\.?$/i);
         if(perPokemon){
           const bonus=Number(perPokemon[1])*(1+(player.bench||[]).length);
           conditionalBonus+=bonus;
           match.log.push("ワザ効果：自分の場のポケモン数に応じて追加ダメージ"+bonus+"。");
         }
         // コイントスによる追加ダメージ。結果はCPU対戦ごとにランダムで決定する。
-        const coinMore=attackEffect.match(/^flip a coin\\. if heads, this attack does[ ]+([0-9]+)[ ]+more damage\\.?$/i);
-        const coinEach=attackEffect.match(/^flip ([1-9][0-9]*) coins?\\. this attack does[ ]+([0-9]+)[ ]+(more )?damage for each heads\\.?$/i);
+        const coinMore=attackEffect.match(/^flip a coin\. if heads, this attack does[ ]+([0-9]+)[ ]+more damage\.?$/i);
+        const coinEach=attackEffect.match(/^flip ([1-9][0-9]*) coins?\. this attack does[ ]+([0-9]+)[ ]+(more )?damage for each heads\.?$/i);
         if(coinMore){
           const heads=Math.random()<0.5;
           const bonus=heads?Number(coinMore[1]):0;
