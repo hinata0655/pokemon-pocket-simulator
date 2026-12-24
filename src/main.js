@@ -586,7 +586,7 @@ function renderBattle() {
         const benchHtml=player.bench.length?player.bench.map((id,i)=>"<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ／ダメージ："+(player.benchDamage?.[i]||0)+ "）</span>"+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")+(canRetreat?"<button class=\"subtle-button\" data-retreat-index=\""+i+"\" data-player-index=\""+index+"\">ここに交代</button>":"")).join(""):"<span class='muted'>なし</span>";
         const benchEvolutionButtons=player.bench.map((id,i)=>evolutionOptions.filter(item=>canEvolveBase(id,player.benchEvolvedThisTurn?.[i]||player.benchPlayedThisTurn?.[i])&&sameCardName(item.card.evolves_from,allCards.find(card=>card.id===id)?.name)).map(item=>"<button class=\"subtle-button\" data-evolve-target=\"bench\" data-bench-index=\""+i+"\" data-hand-index=\""+item.handIndex+"\" data-player-index=\""+index+"\">"+escapeHtml(allCards.find(card=>card.id===id)?.name||"ベンチ")+"を"+escapeHtml(item.card.name)+"に進化</button>").join("")+candyEvolutionButtons("bench",id,player.benchEvolvedThisTurn?.[i]||player.benchPlayedThisTurn?.[i],i)).join("");
         return "<div class=\"battle-player-state\"><h3>CPU "+(index+1)+"："+escapeHtml(player.deckName)+(isCurrent?"（行動中）":"")+"</h3><p>山札："+player.deck.length+"枚　手札："+player.hand.length+"枚　引き直し："+player.mulligans+"回</p><p class=\"muted\">設定エネルギー："+(player.energyTypes.length?player.energyTypes.join("・"):"未設定")+" ／ エネルギーゾーン："+(player.energyZone.available||"なし")+"（次回："+(player.energyZone.next||"なし")+"）</p><div class=\"battle-placement\"><div><strong>バトル場</strong><span class=\"battle-hand-card battle-active-card\">"+escapeHtml(cardLabel(player.active))+"</span><p>エネルギー："+player.activeEnergy.length+"個（"+player.activeEnergy.join("・")+"）</p><p>受けているダメージ："+player.activeDamage+"（HP："+(activeCard?.hp??"不明")+"）</p>"+activeButton+retreatButton+activeEvolutionButtons+activeCandyButtons+benchEvolutionButtons+"<div class=\"battle-attack-options\"><strong>ワザ</strong>"+(attacksHtml||"<p class=\"muted\">登録されたワザがありません。</p>")+(player.attackUsedThisTurn?"<p class=\"muted\">このターンは攻撃済みです。</p>":"")+"</div></div><div><strong>ベンチ（"+player.bench.length+"/3）</strong><div class=\"battle-hand\">"+benchHtml+"</div></div></div><p><strong>手札</strong></p><div class=\"battle-hand\">"+player.hand.map((id,handIndex)=>{const card=allCards.find(item=>item.id===id);const isBasic=card&&card.category==="ポケモン"&&(/たね|basic/i.test(String(card.stage||""))||String(card.stage||"").toLocaleLowerCase("ja")==="basic");const isTrainer=card&&(card.category==="グッズ"||card.category==="サポート");const isCandy=isTrainer&&/^(ふしぎなアメ|rare candy)$/i.test(String(card.name||"").trim());const canUseTrainer=isCurrent&&isTrainer&&!isCandy&&(card.category!=="サポート"||!player.supporterUsedThisTurn);return "<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"</span>"+(isCurrent&&isBasic&&player.bench.length<3?"<button class=\"subtle-button\" data-play-basic-index=\""+handIndex+"\" data-player-index=\""+index+"\">ベンチに出す</button>":"")+(canUseTrainer?"<button class=\"subtle-button\" data-play-trainer-index=\""+handIndex+"\" data-player-index=\""+index+"\">"+(card.category==="サポート"?"サポートを使う":"グッズを使う")+"</button>":"");}).join("")+"</div><p class=\"muted\">ポイント："+player.points+"</p></div>";
-      }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\" "+(match.status==="finished"?"disabled":"")+">ターン終了・次のCPUへ</button></div>"+(match.status==="finished"?"<p class=\"deck-ready\">対戦終了：CPU "+((match.winner??0)+1)+"の勝利</p>":"")+"<h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギー生成・手動付与・にげる（1ターン1回、必要エネルギーをトラッシュ）・ワザのコスト判定・弱点（+20）・きぜつ・ポイント計算を実装しています。抵抗力はありません。グッズ・サポートは使用後にトラッシュされます。単純なドロー・回復・ポケモンサーチ・エネルギー操作・ポケモン入れ替えに加え、一部の条件文（exの有無、場のポケモン数・指定ポケモンの有無、バトル場のダメージ有無）を評価します。未対応の効果はログに表示して処理しません。サポートは自分の番に1枚までです。ワザや特性の個別効果、CPUの自動判断はまだ未実装です。</p>";
+      }).join("")+"<div class=\"battle-actions\"><button id=\"battle-next-turn\" class=\"primary-button\" "+(match.status==="finished"?"disabled":"")+">ターン終了・次のCPUへ</button></div>"+(match.status==="finished"?"<p class=\"deck-ready\">対戦終了：CPU "+((match.winner??0)+1)+"の勝利</p>":"")+"<h3>対戦ログ</h3><ol class=\"battle-log\">"+match.log.slice(-12).map(line=>"<li>"+escapeHtml(line)+"</li>").join("")+"</ol><p class=\"data-note\">エネルギー生成・手動付与・にげる（1ターン1回、必要エネルギーをトラッシュ）・ワザのコスト判定・弱点（+20）・きぜつ・ポイント計算を実装しています。抵抗力はありません。グッズ・サポートは使用後にトラッシュされます。単純なドロー・回復・ポケモンサーチ・エネルギー操作・ポケモン入れ替えに加え、一部の条件文（exの有無、場のポケモン数・指定ポケモンの有無、バトル場のダメージ有無）を評価します。未対応の効果はログに表示して処理しません。サポートは自分の番に1枚までです。ワザの条件付き追加ダメージ（ex条件・ダメージ有無・場のポケモン数）を一部処理します。未対応の条件文は追加ダメージを適用しません。特性の個別効果、CPUの自動判断はまだ未実装です。</p>";
       board.querySelectorAll("[data-play-trainer-index]").forEach(button=>button.addEventListener("click",()=>{
         const playerIndex=Number(button.dataset.playerIndex),player=match.players[playerIndex];
         const handIndex=Number(button.dataset.playTrainerIndex),cardId=player?.hand?.[handIndex],card=allCards.find(item=>item.id===cardId);
@@ -801,14 +801,46 @@ function renderBattle() {
         const opponent=match.players[1-playerIndex];
         const defenderCard=allCards.find(card=>card.id===opponent.active);
         const rawDamage=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
+        // ワザ効果にある条件付き追加ダメージを評価する。
+        let conditionalBonus=0;
+        const attackEffect=String(attack.effect||"").trim();
+        const conditionDamage=attackEffect.match(/^if[ ]+(.+?),[ ]+this attack does[ ]+([0-9]+)[ ]+more damage\.?$/i);
+        if(conditionDamage){
+          const condition=conditionDamage[1].trim().replace(/[.]$/,"").toLowerCase();
+          const opponentActive=allCards.find(card=>card.id===opponent.active);
+          const isExCard=c=>!!(c?.ex||c?.mega||/(?:\bex\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
+          let conditionMet=null;
+          if(/^(?:your opponent's active pok[eé]mon is a pok[eé]mon ex|the opponent's active pok[eé]mon is a pok[eé]mon ex)$/.test(condition)){
+            conditionMet=isExCard(opponentActive);
+          }else if(/^(?:this pok[eé]mon has damage on it|this pok[eé]mon is damaged)$/.test(condition)){
+            conditionMet=(Number(player.activeDamage)||0)>0;
+          }else if(/^(?:your opponent's active pok[eé]mon has damage on it)$/.test(condition)){
+            conditionMet=(Number(opponent.activeDamage)||0)>0;
+          }else if(/^(?:you have [0-9]+ or more pok[eé]mon in play)$/.test(condition)){
+            const needed=Number(condition.match(/[0-9]+/)[0]);
+            conditionMet=1+(player.bench||[]).length>=needed;
+          }else if(/^(?:your opponent has [0-9]+ or more pok[eé]mon in play)$/.test(condition)){
+            const needed=Number(condition.match(/[0-9]+/)[0]);
+            conditionMet=1+(opponent.bench||[]).length>=needed;
+          }
+          if(conditionMet===true)conditionalBonus=Number(conditionDamage[2]);
+          match.log.push("ワザ条件："+(conditionMet===true?"条件成立。追加ダメージ"+conditionalBonus+"。":conditionMet===false?"条件不成立。追加ダメージなし。":"未対応の条件文のため追加ダメージを適用していません。"));
+        }
+        // 場のポケモン数に応じて増える単純なダメージ計算。
+        const perPokemon=attackEffect.match(/^this attack does[ ]+([0-9]+)[ ]+more damage for each of your pok[eé]mon in play\.?$/i);
+        if(perPokemon){
+          conditionalBonus+=Number(perPokemon[1])*(1+(player.bench||[]).length);
+          match.log.push("ワザ効果：自分の場のポケモン数に応じて追加ダメージを計算しました。");
+        }
+        
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
-        const amount=rawDamage+weaknessBonus;
+        const amount=rawDamage+conditionalBonus+weaknessBonus;
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         player.attackUsedThisTurn=true;
-        match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+amount+"ダメージ"+(weaknessBonus?"（弱点 "+weaknessBonus+" 追加）":"")+"を与えました。");
+        match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+amount+"ダメージ"+(conditionalBonus?"（条件追加 "+conditionalBonus+"）":"")+(weaknessBonus?"（弱点 "+weaknessBonus+" 追加）":"")+"を与えました。");
         const defenderHp=Number(defenderCard?.health??defenderCard?.hp??0);
         if(defenderHp>0&&opponent.activeDamage>=defenderHp){
           const knockedOutId=opponent.active;
