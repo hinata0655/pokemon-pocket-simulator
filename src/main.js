@@ -596,10 +596,55 @@ function renderBattle() {
         if(/^(ふしぎなアメ|rare candy)$/i.test(String(card.name||"").trim()))return;
         player.hand.splice(handIndex,1);
         if(isSupporter)player.supporterUsedThisTurn=true;
-        const effect=String(card.effect||"").trim();
+        let effect=String(card.effect||"").trim();
         match.log.push(player.deckName+"："+card.name+(isSupporter?"（サポート）":"（グッズ）")+"を使用しました。");
         let effectHandled=false;
-        // 条件文のない、対象が明確な基本効果だけを自動処理する。
+        // 条件文を評価してから、後続の効果処理へ渡す。
+        const conditional=effect.match(/^if[ ]+(.+?),[ ]*(.+)$/i);
+        if(conditional){
+          const conditionText=conditional[1].trim();
+          const actionText=conditional[2].trim();
+          const opponent=match.players[1-playerIndex];
+          const getCard=id=>allCards.find(item=>item.id===id);
+          const inPlay=p=>[p?.active,...(p?.bench||[])].filter(Boolean).map(getCard).filter(Boolean);
+          const isEx=c=>!!(c?.ex||c?.mega||/(?:\\bex\\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
+          const checkOneCondition=raw=>{
+            const c=raw.trim().replace(/[.]$/,"").toLowerCase();
+            let m;
+            if((m=c.match(/^(your|your opponent's) active pok[eé]mon is a pok[eé]mon ex$/i))){
+              const p=m[1].startsWith("your opponent")?opponent:player;
+              return !!p?.active&&isEx(getCard(p.active));
+            }
+            if((m=c.match(/^(you|your opponent) have ([0-9]+) or more pok[eé]mon in play$/i))){
+              const p=m[1]==="you"?player:opponent;
+              return inPlay(p).length>=Number(m[2]);
+            }
+            if((m=c.match(/^(you|your opponent) have (.+) in play$/i))){
+              const p=m[1]==="you"?player:opponent;
+              const wanted=m[2].replace(/^a[n]?[ ]+/,"").replace(/[ ]+pok[eé]mon$/,"").trim();
+              return inPlay(p).some(x=>String(x.name||"").toLowerCase()===wanted);
+            }
+            if((m=c.match(/^(your|your opponent's) active pok[eé]mon (has damage on it|has no damage on it)$/i))){
+              const p=m[1].startsWith("your opponent")?opponent:player;
+              const damaged=(Number(p?.activeDamage)||0)>0;
+              return m[2]==="has damage on it"?damaged:!damaged;
+            }
+            return null;
+          };
+          const clauses=conditionText.split(/[ ]+and[ ]+/i);
+          const results=clauses.map(checkOneCondition);
+          if(results.every(value=>value!==null)){
+            if(results.every(Boolean)){
+              effect=actionText;
+              match.log.push("カード効果：条件を満たしたため、効果を処理します。");
+            }else{
+              effect="";
+              effectHandled=true;
+              match.log.push("カード効果：条件を満たしていないため、追加効果は発動しませんでした。");
+            }
+          }
+        }
+        // 条件を満たした場合は、後続の効果文を通常の効果処理へ渡す。
         const drawMatch=effect.match(/^draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
         if(drawMatch){
           const drawCount=({a:1,one:1,two:2,three:3,four:4,five:5})[drawMatch[1].toLowerCase()]||Number(drawMatch[1]);
