@@ -679,6 +679,40 @@ function renderBattle() {
           match.log.push("カード効果：バトル場の"+cardLabel(player.active)+"のダメージを"+(before-player.activeDamage)+"回復しました。");
           effectHandled=true;
         }
+        // 自分のポケモン1匹を選ぶ回復。CPUシミュレーションでは回復量が最大になる対象を選ぶ。
+        const healOne=effect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+1[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        const healEach=effect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+each[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        const healAll=effect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+all[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        if(healOne||healEach||healAll){
+          const amount=Number((healOne||healEach||healAll)[1]);
+          const targets=[{label:"バトル場の"+cardLabel(player.active),get:()=>player.activeDamage||0,set:v=>player.activeDamage=v}];
+          (player.bench||[]).forEach((id,i)=>targets.push({label:"ベンチの"+cardLabel(id),get:()=>player.benchDamage?.[i]||0,set:v=>{player.benchDamage=player.benchDamage||player.bench.map(()=>0);player.benchDamage[i]=v;}}));
+          const selected=healOne?targets.filter(x=>x.get()>0).sort((a,b)=>b.get()-a.get()).slice(0,1):targets;
+          let healed=0;
+          selected.forEach(target=>{const before=target.get(),after=Math.max(0,before-amount);target.set(after);healed+=before-after;});
+          match.log.push("カード効果："+(healOne?"ポケモン1匹":healEach||healAll?"自分のポケモン全員":"")+"のダメージを合計"+healed+"回復しました。");
+          effectHandled=true;
+        }
+        // 手札が指定枚数になるまで引く。
+        const drawUntil=effect.match(/^draw[ ]+cards[ ]+until[ ]+you[ ]+have[ ]+([0-9]+)[ ]+cards?[ ]+in[ ]+your[ ]+hand\.?$/i);
+        if(drawUntil){
+          const target=Math.max(0,Math.min(20,Number(drawUntil[1])));
+          let drawn=0;
+          while(player.hand.length<target&&player.deck.length){player.hand.push(player.deck.shift());drawn++;}
+          match.log.push("カード効果：手札が"+player.hand.length+"枚になるまで引きました（"+drawn+"枚）。");
+          effectHandled=true;
+        }
+        // 手札を山札に戻してから指定枚数を引く。
+        const shuffleDraw=effect.match(/^shuffle[ ]+your[ ]+hand[ ]+into[ ]+your[ ]+deck[.]?[ ]+draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
+        if(shuffleDraw){
+          player.deck.push(...player.hand);
+          player.hand=[];
+          for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+          const count=({a:1,one:1,two:2,three:3,four:4,five:5})[shuffleDraw[1].toLowerCase()]||Number(shuffleDraw[1]);
+          let drawn=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());drawn++;}
+          match.log.push("カード効果：手札を山札に戻してシャッフルし、"+drawn+"枚引きました。");
+          effectHandled=true;
+        }
         // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
         const basicSearch=/^(?:put a random basic pok[eé]mon from your deck into your hand|search your deck for a basic pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?)[.]?$/i.test(effect);
         const pokemonSearch=/^search your deck for a pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?[.]?$/i.test(effect);
