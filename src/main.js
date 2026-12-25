@@ -713,7 +713,7 @@ function renderBattle() {
             match.log.push("カード効果："+energyType+"エネルギーをバトル場の"+cardLabel(player.active)+"につけました。");
             effectHandled=true;
           }else{
-            const requiredType=energyTypeByCode[zoneEnergy[2].match(/\\[([GRWLPFDM])\\]/i)?.[1]?.toUpperCase()||""];
+            const requiredType=energyTypeByCode[zoneEnergy[2].match(/\[([GRWLPFDM])\]/i)?.[1]?.toUpperCase()||""];
             const candidates=player.bench.map((id,index)=>({id,index,card:allCards.find(item=>item.id===id)}))
               .filter(item=>item.card&&jaType(item.card.element)===requiredType);
             if(candidates.length){
