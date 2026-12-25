@@ -819,7 +819,7 @@ function renderBattle() {
         if(draw){
           const count=({a:1,one:1,two:2,three:3,four:4,five:5})[draw[1].toLowerCase()]||Number(draw[1]);
           let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
-          match.log.push(player.deckName+"："+ability.nameを使用。"+actual+"枚引きました。");
+          match.log.push(player.deckName+"："+ability.name+"を使用。"+actual+"枚引きました。");
           handled=true;
         }else if(heal){
           const amount=Math.min(Number(heal[1]),player.activeDamage||0);player.activeDamage=Math.max(0,(player.activeDamage||0)-amount);
@@ -982,7 +982,7 @@ function renderBattle() {
         if(target==="active"&&player.evolvedThisTurn)return;
         if(target==="bench"&&(!Number.isInteger(benchIndex)||!player.bench[benchIndex]||player.benchEvolvedThisTurn?.[benchIndex]))return;
         player.hand.splice(handIndex,1);
-        if(target==="active"){player.activeStack=player.activeStack||[];player.activeStack.push(player.active);player.active=evolutionId;player.evolvedThisTurn=true;const hadConditions=Object.values(ensureConditions(player)).some(Boolean);player.activeConditions=emptyConditions();if(hadConditions)match.log.push("進化したため、バトル場の状態異常がすべて回復しました。");}
+        if(target==="active"){player.activeStack=player.activeStack||[];player.activeStack.push(player.active);player.active=evolutionId;player.evolvedThisTurn=true;player.activeAbilityUsedThisTurn=false;const hadConditions=Object.values(ensureConditions(player)).some(Boolean);player.activeConditions=emptyConditions();if(hadConditions)match.log.push("進化したため、バトル場の状態異常がすべて回復しました。");}
         else{player.benchStacks=player.benchStacks||player.bench.map(()=>[]);player.benchStacks[benchIndex]=player.benchStacks[benchIndex]||[];player.benchStacks[benchIndex].push(player.bench[benchIndex]);player.bench[benchIndex]=evolutionId;player.benchEvolvedThisTurn[benchIndex]=true;}
         match.log.push(player.deckName+"："+base.name+"が"+evolution.name+"に進化しました。");
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
@@ -1004,7 +1004,7 @@ function renderBattle() {
         if(!validEvolution)return;
         player.hand.splice(Math.max(candyIndex,evolutionIndex),1);
         player.hand.splice(Math.min(candyIndex,evolutionIndex),1);
-        if(target==="active"){player.activeStack=player.activeStack||[];player.activeStack.push(player.active);player.active=evolutionId;player.evolvedThisTurn=true;const hadConditions=Object.values(ensureConditions(player)).some(Boolean);player.activeConditions=emptyConditions();if(hadConditions)match.log.push("進化したため、バトル場の状態異常がすべて回復しました。");}
+        if(target==="active"){player.activeStack=player.activeStack||[];player.activeStack.push(player.active);player.active=evolutionId;player.evolvedThisTurn=true;player.activeAbilityUsedThisTurn=false;const hadConditions=Object.values(ensureConditions(player)).some(Boolean);player.activeConditions=emptyConditions();if(hadConditions)match.log.push("進化したため、バトル場の状態異常がすべて回復しました。");}
         else{player.benchStacks=player.benchStacks||player.bench.map(()=>[]);player.benchStacks[benchIndex]=player.benchStacks[benchIndex]||[];player.benchStacks[benchIndex].push(player.bench[benchIndex]);player.bench[benchIndex]=evolutionId;player.benchEvolvedThisTurn[benchIndex]=true;}
         match.log.push(player.deckName+"：ふしぎなアメを使い、"+base.name+"を1進化を飛ばして"+evolution.name+"に進化させました。");
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
