@@ -876,12 +876,7 @@ function renderBattle() {
         player.benchAbilityUsedThisTurn[benchIndex]=true;
         const raw=String(ability.effect||"").trim();
         let effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
-        const draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
-        const healSelf=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from this pok[eé]mon\.?$/i);
-        const healBench=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from 1 of your benched pok[eé]mon\.?$/i);
-        const attachSelf=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to this pok[eé]mon\.?$/i);
-        const attachBench=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to 1 of your benched \[([GRWLPFDM])\] pok[eé]mon\.?$/i);
-        const damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\.?$/i);
+        let draw,healSelf,healBench,attachSelf,attachBench,damageEachDamaged;
         let handled=false;
         const conditional=effect.match(/^if[ ]+(.+?),[ ]*(.+)$/i);
         if(conditional){
@@ -891,8 +886,23 @@ function renderBattle() {
             else{effect="";handled=true;match.log.push("特性条件：条件不成立のため追加効果は発動しません。");}
           }
         }
+        draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
+        healSelf=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from this pok[eé]mon\.?$/i);
+        healBench=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from 1 of your benched pok[eé]mon\.?$/i);
+        attachSelf=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to this pok[eé]mon\.?$/i);
+        attachBench=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to 1 of your benched \[([GRWLPFDM])\] pok[eé]mon\.?$/i);
+        damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\.?$/i);
         const combined=effect.match(/^draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?[.]?[ ]+heal[ ]+([0-9]+)[ ]+damage from this pok[eé]mon\.?$/i);
-        if(combined){
+        const combinedReverse=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from this pok[eé]mon[.]?[ ]+draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
+        if(combinedReverse){
+          const count=({a:1,one:1,two:2,three:3,four:4,five:5})[combinedReverse[2].toLowerCase()]||Number(combinedReverse[2]);
+          let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
+          const healed=Math.min(Number(combinedReverse[1]),player.benchDamage?.[benchIndex]||0);
+          player.benchDamage[benchIndex]=Math.max(0,(player.benchDamage?.[benchIndex]||0)-healed);
+          match.log.push(player.deckName+"："+ability.name+"を使用。ベンチの"+benchCard.name+"のダメージを"+healed+"回復し、"+actual+"枚引きました。");
+          handled=true;
+        }
+        if(!handled&&combined){
           const count=({a:1,one:1,two:2,three:3,four:4,five:5})[combined[1].toLowerCase()]||Number(combined[1]);
           let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
           const healed=Math.min(Number(combined[2]),player.benchDamage?.[benchIndex]||0);
@@ -918,10 +928,7 @@ function renderBattle() {
         player.activeAbilityUsedThisTurn=true;
         const raw=String(ability.effect||"").trim();
         let effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
-        const draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
-        const heal=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon\.?$/i);
-        const attach=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your active pok[eé]mon\.?$/i);
-        const damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\.?$/i);
+        let draw,heal,attach,damageEachDamaged;
         let handled=false;
         const conditional=effect.match(/^if[ ]+(.+?),[ ]*(.+)$/i);
         if(conditional){
@@ -931,8 +938,21 @@ function renderBattle() {
             else{effect="";handled=true;match.log.push("特性条件：条件不成立のため追加効果は発動しません。");}
           }
         }
+        draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
+        heal=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon\.?$/i);
+        attach=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your active pok[eé]mon\.?$/i);
+        damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\.?$/i);
         const combined=effect.match(/^draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?[.]?[ ]+heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon\.?$/i);
-        if(combined){
+        const combinedReverse=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon[.]?[ ]+draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
+        if(combinedReverse){
+          const count=({a:1,one:1,two:2,three:3,four:4,five:5})[combinedReverse[2].toLowerCase()]||Number(combinedReverse[2]);
+          let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
+          const healed=Math.min(Number(combinedReverse[1]),player.activeDamage||0);
+          player.activeDamage=Math.max(0,(player.activeDamage||0)-healed);
+          match.log.push(player.deckName+"："+ability.name+"を使用。バトル場のダメージを"+healed+"回復し、"+actual+"枚引きました。");
+          handled=true;
+        }
+        if(!handled&&combined){
           const count=({a:1,one:1,two:2,three:3,four:4,five:5})[combined[1].toLowerCase()]||Number(combined[1]);
           let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
           const healed=Math.min(Number(combined[2]),player.activeDamage||0);
