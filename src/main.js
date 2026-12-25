@@ -524,7 +524,7 @@ function renderBattle() {
       if(state.poisoned){player.activeDamage=(player.activeDamage||0)+10;match.log.push(player.deckName+"："+cardLabel(player.active)+"はどくで10ダメージを受けました。");}
       if(state.burned){player.activeDamage=(player.activeDamage||0)+20;match.log.push(player.deckName+"："+cardLabel(player.active)+"はやけどで20ダメージを受けました。");if(Math.random()<0.5){state.burned=false;match.log.push("やけどが回復しました（オモテ）。");}else{match.log.push("やけどは続きます（ウラ）。");}}
       const active=allCards.find(card=>card.id===player.active),hp=Number(active?.health??active?.hp??0);
-      if(hp>0&&player.activeDamage>=hp){const winner=1-playerIndex,name=String(active?.name||""),mega=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name),prize=mega?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);match.players[winner].points+=prize;player.discard.push(...(player.activeStack||[]),player.active,...(player.activeEnergy||[]).map(type=>"エネルギー:"+type));player.activeStack=[];player.activeEnergy=[];player.activeDamage=0;player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(active.id)+"が状態異常できぜつ。CPU "+(winner+1)+"が"+prize+"ポイント獲得しました。");if(player.bench.length){player.active=player.bench.shift();player.activeEnergy=(player.benchEnergy||[]).shift()||[];player.activeDamage=(player.benchDamage||[]).shift()||0;player.activeStack=(player.benchStacks||[]).shift()||[];player.evolvedThisTurn=(player.benchEvolvedThisTurn||[]).shift()||false;player.activePlayedThisTurn=(player.benchPlayedThisTurn||[]).shift()||false;player.benchEvolvedThisTurn=player.benchEvolvedThisTurn||[];player.benchPlayedThisTurn=player.benchPlayedThisTurn||[];player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(player.active)+"をバトル場に出しました。");}else{match.status="finished";match.winner=winner;match.log.push("ベンチポケモンがいないため、CPU "+(winner+1)+"の勝利です。");}if(match.players[winner].points>=3){match.status="finished";match.winner=winner;match.log.push("3ポイントに到達したため、CPU "+(winner+1)+"の勝利です。");}return;}
+      if(hp>0&&player.activeDamage>=hp){const winner=1-playerIndex,name=String(active?.name||""),mega=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name),prize=mega?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);match.players[winner].points+=prize;player.discard.push(...(player.activeStack||[]),player.active,...(player.activeEnergy||[]).map(type=>"エネルギー:"+type));player.activeStack=[];player.activeEnergy=[];player.activeDamage=0;player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(active.id)+"が状態異常できぜつ。CPU "+(winner+1)+"が"+prize+"ポイント獲得しました。");if(player.bench.length){player.active=player.bench.shift();player.activeEnergy=(player.benchEnergy||[]).shift()||[];player.activeDamage=(player.benchDamage||[]).shift()||0;player.activeStack=(player.benchStacks||[]).shift()||[];player.evolvedThisTurn=(player.benchEvolvedThisTurn||[]).shift()||false;player.activePlayedThisTurn=(player.benchPlayedThisTurn||[]).shift()||false;player.activeAbilityUsedThisTurn=(player.benchAbilityUsedThisTurn||[]).shift()||false;player.activeAbilityUsedThisTurn=(player.benchAbilityUsedThisTurn||[]).shift()||false;player.benchEvolvedThisTurn=player.benchEvolvedThisTurn||[];player.benchPlayedThisTurn=player.benchPlayedThisTurn||[];player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(player.active)+"をバトル場に出しました。");}else{match.status="finished";match.winner=winner;match.log.push("ベンチポケモンがいないため、CPU "+(winner+1)+"の勝利です。");}if(match.players[winner].points>=3){match.status="finished";match.winner=winner;match.log.push("3ポイントに到達したため、CPU "+(winner+1)+"の勝利です。");}return;}
       if(state.asleep){if(Math.random()<0.5){state.asleep=false;match.log.push(player.deckName+"："+cardLabel(player.active)+"はねむりから回復しました（オモテ）。");}else{match.log.push(player.deckName+"："+cardLabel(player.active)+"はまだねむっています（ウラ）。");}}
       if(state.paralyzed){state.paralyzed=false;match.log.push(player.deckName+"："+cardLabel(player.active)+"のマヒが回復しました。");}
     };
@@ -533,6 +533,7 @@ function renderBattle() {
       player.evolvedThisTurn=false;
       player.benchEvolvedThisTurn=(player.bench||[]).map(()=>false);
       player.benchPlayedThisTurn=(player.bench||[]).map(()=>false);
+      player.benchAbilityUsedThisTurn=(player.bench||[]).map(()=>false);
       player.benchAbilityUsedThisTurn=(player.bench||[]).map(()=>false);
       player.activePlayedThisTurn=false;
       player.supporterUsedThisTurn=false;
@@ -762,12 +763,16 @@ function renderBattle() {
             const nextStack=(targetPlayer.benchStacks||[]).splice(index,1)[0]||[];
             const nextEvolved=(targetPlayer.benchEvolvedThisTurn||[]).splice(index,1)[0]||false;
             const nextPlayed=(targetPlayer.benchPlayedThisTurn||[]).splice(index,1)[0]||false;
+            targetPlayer.benchAbilityUsedThisTurn=targetPlayer.benchAbilityUsedThisTurn||targetPlayer.bench.map(()=>false);
+            const nextAbilityUsed=targetPlayer.benchAbilityUsedThisTurn.splice(index,1)[0]||false;
             targetPlayer.bench.push(targetPlayer.active);
             targetPlayer.benchEnergy.push(targetPlayer.activeEnergy||[]);
             targetPlayer.benchDamage.push(targetPlayer.activeDamage||0);
             targetPlayer.benchStacks.push(targetPlayer.activeStack||[]);
             targetPlayer.benchEvolvedThisTurn.push(targetPlayer.evolvedThisTurn||false);
             targetPlayer.benchPlayedThisTurn.push(targetPlayer.activePlayedThisTurn||false);
+            targetPlayer.benchAbilityUsedThisTurn.push(targetPlayer.activeAbilityUsedThisTurn||false);
+            targetPlayer.activeAbilityUsedThisTurn=nextAbilityUsed;
             targetPlayer.active=nextActive;
             targetPlayer.activeEnergy=nextEnergy;
             targetPlayer.activeDamage=nextDamage;
@@ -803,6 +808,8 @@ function renderBattle() {
         player.benchAbilityUsedThisTurn.push(false);
         player.benchPlayedThisTurn=player.benchPlayedThisTurn||player.bench.map(()=>false);
         player.benchPlayedThisTurn.push(true);
+        player.benchAbilityUsedThisTurn=player.benchAbilityUsedThisTurn||player.bench.map(()=>false);
+        player.benchAbilityUsedThisTurn.push(false);
         match.log.push(player.deckName+"："+card.name+"を手札からベンチに出しました。");
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
@@ -887,7 +894,7 @@ function renderBattle() {
               player.activeStack=[];player.activeEnergy=[];player.activeDamage=0;player.activeConditions=emptyConditions();
               match.log.push(player.deckName+"："+cardLabel(confusedCard?.id)+"がこんらんのダメージできぜつ。CPU "+(1-playerIndex+1)+"が"+prize+"ポイント獲得しました。");
               if(player.bench.length){
-                player.active=player.bench.shift();player.activeEnergy=(player.benchEnergy||[]).shift()||[];player.activeDamage=(player.benchDamage||[]).shift()||0;player.activeStack=(player.benchStacks||[]).shift()||[];player.evolvedThisTurn=(player.benchEvolvedThisTurn||[]).shift()||false;player.activePlayedThisTurn=(player.benchPlayedThisTurn||[]).shift()||false;player.benchEvolvedThisTurn=player.benchEvolvedThisTurn||[];player.benchPlayedThisTurn=player.benchPlayedThisTurn||[];
+                player.active=player.bench.shift();player.activeEnergy=(player.benchEnergy||[]).shift()||[];player.activeDamage=(player.benchDamage||[]).shift()||0;player.activeStack=(player.benchStacks||[]).shift()||[];player.evolvedThisTurn=(player.benchEvolvedThisTurn||[]).shift()||false;player.activePlayedThisTurn=(player.benchPlayedThisTurn||[]).shift()||false;player.activeAbilityUsedThisTurn=(player.benchAbilityUsedThisTurn||[]).shift()||false;player.benchEvolvedThisTurn=player.benchEvolvedThisTurn||[];player.benchPlayedThisTurn=player.benchPlayedThisTurn||[];
                 match.log.push(player.deckName+"："+cardLabel(player.active)+"をバトル場に出しました。");
               }else{match.status="finished";match.winner=1-playerIndex;match.log.push("ベンチポケモンがいないため、CPU "+(1-playerIndex+1)+"の勝利です。");}
               if(opponent.points>=3){match.status="finished";match.winner=1-playerIndex;match.log.push("3ポイントに到達したため、CPU "+(1-playerIndex+1)+"の勝利です。");}
@@ -973,6 +980,7 @@ function renderBattle() {
             opponent.activeDamage=(opponent.benchDamage||[]).shift()||0;
             opponent.activeStack=(opponent.benchStacks||[]).shift()||[];
             opponent.evolvedThisTurn=(opponent.benchEvolvedThisTurn||[]).shift()||false;
+            opponent.activeAbilityUsedThisTurn=(opponent.benchAbilityUsedThisTurn||[]).shift()||false;
             opponent.benchPlayedThisTurn=(opponent.benchPlayedThisTurn||[]).slice(1);
             opponent.benchEnergy=opponent.benchEnergy||[];
             match.log.push(opponent.deckName+"："+cardLabel(opponent.active)+"をバトル場に出しました。");
@@ -1053,12 +1061,16 @@ function renderBattle() {
         const nextStack=(player.benchStacks||[]).splice(benchIndex,1)[0]||[];
         const nextEvolved=(player.benchEvolvedThisTurn||[]).splice(benchIndex,1)[0]||false;
         const nextPlayed=(player.benchPlayedThisTurn||[]).splice(benchIndex,1)[0]||false;
+        player.benchAbilityUsedThisTurn=player.benchAbilityUsedThisTurn||player.bench.map(()=>false);
+        const nextAbilityUsed=player.benchAbilityUsedThisTurn.splice(benchIndex,1)[0]||false;
         player.bench.push(player.active);
         player.benchEnergy.push(player.activeEnergy);
         player.benchDamage.push(player.activeDamage||0);
         player.benchStacks.push(player.activeStack||[]);
         player.benchEvolvedThisTurn.push(player.evolvedThisTurn||false);
         player.benchPlayedThisTurn.push(player.activePlayedThisTurn||false);
+        player.benchAbilityUsedThisTurn.push(player.activeAbilityUsedThisTurn||false);
+        player.activeAbilityUsedThisTurn=nextAbilityUsed;
         player.active=nextActive;
         player.activeEnergy=nextEnergy;
         player.activeDamage=nextDamage;
