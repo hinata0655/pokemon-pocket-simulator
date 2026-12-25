@@ -1108,7 +1108,7 @@ function renderBattle() {
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         const amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
         const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\.?$/i);
-        if(conditionEffect){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
+        if(conditionEffect&&!attackFailed){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
         // ワザ使用後に自分のバトルポケモンを回復する効果。
         const healSelfAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+this[ ]+pok[eé]mon\.?$/i);
         if(healSelfAttack&&!attackFailed){
