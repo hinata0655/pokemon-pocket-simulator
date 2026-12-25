@@ -1052,7 +1052,14 @@ function renderBattle() {
         const rawDamage=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
         // ワザ効果にある条件付き追加ダメージ・コイントスを評価する。
         let conditionalBonus=0;
-        const attackEffect=String(attack.effect||"").trim();
+        const attackEffect=String(attack.effect||"").trim().replace(/[’‘]/g,"'");
+        // コイントスで「ウラならワザを使わない」効果。
+        let attackFailed=false;
+        const coinNothing=attackEffect.match(/^flip a coin\.?[ ]+if tails,[ ]+this attack does nothing\.?$/i);
+        if(coinNothing){
+          attackFailed=Math.random()>=0.5;
+          match.log.push("ワザのコイントス："+(attackFailed?"ウラ。ワザは失敗しました。":"オモテ。ワザは成功しました。"));
+        }
         const opponentActive=allCards.find(card=>card.id===opponent.active);
         const isExCard=c=>!!(c?.ex||c?.mega||/(?:\bex\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
         const evaluateAttackCondition=raw=>{
@@ -1099,9 +1106,22 @@ function renderBattle() {
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
-        const amount=rawDamage+conditionalBonus+weaknessBonus;
+        const amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
         const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\.?$/i);
         if(conditionEffect){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
+        // ワザ使用後に自分のバトルポケモンを回復する効果。
+        const healSelfAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+this[ ]+pok[eé]mon\.?$/i);
+        if(healSelfAttack&&!attackFailed){
+          const healed=Math.min(Number(healSelfAttack[1]),player.activeDamage||0);
+          player.activeDamage=Math.max(0,(player.activeDamage||0)-healed);
+          match.log.push("ワザ効果："+cardLabel(player.active)+"のダメージを"+healed+"回復しました。");
+        }
+        // ワザ使用後に自分のバトルポケモンのエネルギーをすべてトラッシュする効果。
+        if(/^discard[ ]+all[ ]+energy[ ]+from[ ]+this[ ]+pok[eé]mon\.?$/i.test(attackEffect)&&!attackFailed){
+          const removed=player.activeEnergy.splice(0);
+          player.discard.push(...removed.map(type=>"エネルギー:"+type));
+          match.log.push("ワザ効果："+cardLabel(player.active)+"のエネルギー"+removed.length+"個をトラッシュしました。");
+        }
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         player.attackUsedThisTurn=true;
         match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+amount+"ダメージ"+(conditionalBonus?"（条件追加 "+conditionalBonus+"）":"")+(weaknessBonus?"（弱点 "+weaknessBonus+" 追加）":"")+"を与えました。");
