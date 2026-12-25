@@ -814,6 +814,45 @@ function renderBattle() {
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       }));
+      const applyAbilityDamageToDamagedOpponent=(ownerIndex,amount,abilityName)=>{
+        const owner=match.players[ownerIndex],target=match.players[1-ownerIndex];
+        if(!owner||!target)return;
+        let knockedBench=0;
+        for(let i=(target.bench||[]).length-1;i>=0;i--){
+          if((target.benchDamage?.[i]||0)<=0)continue;
+          target.benchDamage[i]=(target.benchDamage[i]||0)+amount;
+          const card=allCards.find(item=>item.id===target.bench[i]);
+          const hp=Number(card?.health??card?.hp??0);
+          if(hp>0&&target.benchDamage[i]>=hp){
+            const name=String(card?.name||"");
+            const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);
+            owner.points+=prize;
+            target.discard.push(...(target.benchStacks?.[i]||[]),target.bench[i],...(target.benchEnergy?.[i]||[]).map(type=>"エネルギー:"+type));
+            target.bench.splice(i,1);target.benchEnergy.splice(i,1);target.benchDamage.splice(i,1);
+            target.benchStacks?.splice(i,1);target.benchEvolvedThisTurn?.splice(i,1);target.benchPlayedThisTurn?.splice(i,1);target.benchAbilityUsedThisTurn?.splice(i,1);
+            knockedBench++;
+            match.log.push(target.deckName+"："+cardLabel(card?.id)+"が特性のダメージできぜつ。CPU "+(ownerIndex+1)+"が"+prize+"ポイント獲得。");
+          }
+        }
+        if((target.activeDamage||0)>0){
+          target.activeDamage=(target.activeDamage||0)+amount;
+          const card=allCards.find(item=>item.id===target.active),hp=Number(card?.health??card?.hp??0);
+          if(hp>0&&target.activeDamage>=hp){
+            const name=String(card?.name||"");
+            const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);
+            owner.points+=prize;
+            target.discard.push(...(target.activeStack||[]),target.active,...(target.activeEnergy||[]).map(type=>"エネルギー:"+type));
+            target.activeStack=[];target.activeEnergy=[];target.activeDamage=0;target.activeConditions=emptyConditions();
+            match.log.push(target.deckName+"："+cardLabel(card?.id)+"が特性のダメージできぜつ。CPU "+(ownerIndex+1)+"が"+prize+"ポイント獲得。");
+            if(target.bench.length){
+              target.active=target.bench.shift();target.activeEnergy=(target.benchEnergy||[]).shift()||[];target.activeDamage=(target.benchDamage||[]).shift()||0;target.activeStack=(target.benchStacks||[]).shift()||[];target.evolvedThisTurn=(target.benchEvolvedThisTurn||[]).shift()||false;target.activePlayedThisTurn=(target.benchPlayedThisTurn||[]).shift()||false;target.activeAbilityUsedThisTurn=(target.benchAbilityUsedThisTurn||[]).shift()||false;
+              match.log.push(target.deckName+"："+cardLabel(target.active)+"をバトル場に出しました。");
+            }else{match.status="finished";match.winner=ownerIndex;match.log.push("ベンチポケモンがいないため、CPU "+(ownerIndex+1)+"の勝利です。");}
+          }
+        }
+        if(owner.points>=3){match.status="finished";match.winner=ownerIndex;match.log.push("3ポイントに到達したため、CPU "+(ownerIndex+1)+"の勝利です。");}
+        match.log.push(owner.deckName+"："+abilityName+"で相手のダメージを受けているポケモンに"+amount+"ダメージ。ベンチ"+knockedBench+"匹がきぜつ。");
+      };
       board.querySelectorAll("[data-use-bench-ability]").forEach(button=>button.addEventListener("click",()=>{
         const playerIndex=Number(button.dataset.useBenchAbility),benchIndex=Number(button.dataset.benchIndex),player=match.players[playerIndex];
         if(playerIndex!==match.currentPlayer||!player||!Number.isInteger(benchIndex)||!player.bench[benchIndex])return;
@@ -829,8 +868,10 @@ function renderBattle() {
         const healBench=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from 1 of your benched pok[eé]mon\.?$/i);
         const attachSelf=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to this pok[eé]mon\.?$/i);
         const attachBench=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to 1 of your benched \[([GRWLPFDM])\] pok[eé]mon\.?$/i);
+        const damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\\.?$/i);
         let handled=false;
-        if(draw){const count=({a:1,one:1,two:2,three:3,four:4,five:5})[draw[1].toLowerCase()]||Number(draw[1]);let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}match.log.push(player.deckName+"："+ability.name+"を使用。"+actual+"枚引きました。");handled=true;}
+        if(damageEachDamaged){applyAbilityDamageToDamagedOpponent(playerIndex,Number(damageEachDamaged[1]),ability.name);handled=true;}
+        else         if(draw){const count=({a:1,one:1,two:2,three:3,four:4,five:5})[draw[1].toLowerCase()]||Number(draw[1]);let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}match.log.push(player.deckName+"："+ability.name+"を使用。"+actual+"枚引きました。");handled=true;}
         else if(healSelf){const amount=Math.min(Number(healSelf[1]),player.benchDamage?.[benchIndex]||0);player.benchDamage[benchIndex]=Math.max(0,(player.benchDamage?.[benchIndex]||0)-amount);match.log.push(player.deckName+"："+ability.name+"を使用。ベンチの"+benchCard.name+"のダメージを"+amount+"回復しました。");handled=true;}
         else if(healBench){const targets=player.bench.map((id,i)=>({id,i})).filter(x=>(player.benchDamage?.[x.i]||0)>0);if(targets.length){const target=targets[Math.floor(Math.random()*targets.length)],amount=Math.min(Number(healBench[1]),player.benchDamage[target.i]||0);player.benchDamage[target.i]-=amount;match.log.push(player.deckName+"："+ability.name+"を使用。ベンチの"+cardLabel(target.id)+"のダメージを"+amount+"回復しました。");}else match.log.push("回復できるベンチポケモンがいません。");handled=true;}
         else if(attachSelf){const types={G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼"},type=types[attachSelf[1].toUpperCase()];if(player.energyZone.available===type&&!player.attachedThisTurn){player.benchEnergy[benchIndex].push(type);player.energyZone.available=null;player.attachedThisTurn=true;match.log.push(player.deckName+"："+ability.name+"を使用。"+type+"エネルギーをベンチの"+benchCard.name+"につけました。");}else match.log.push("指定エネルギーがエネルギーゾーンにないか、今ターンすでにエネルギーをつけています。");handled=true;}
@@ -850,8 +891,10 @@ function renderBattle() {
         const draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
         const heal=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon\.?$/i);
         const attach=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your active pok[eé]mon\.?$/i);
+        const damageEachDamaged=effect.match(/^do ([0-9]+) damage to each of your opponent's pok[eé]mon that has damage on it\\.?$/i);
         let handled=false;
-        if(draw){
+        if(damageEachDamaged){applyAbilityDamageToDamagedOpponent(playerIndex,Number(damageEachDamaged[1]),ability.name);handled=true;}
+        else         if(draw){
           const count=({a:1,one:1,two:2,three:3,four:4,five:5})[draw[1].toLowerCase()]||Number(draw[1]);
           let actual=0;for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());actual++;}
           match.log.push(player.deckName+"："+ability.name+"を使用。"+actual+"枚引きました。");
