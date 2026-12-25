@@ -864,7 +864,7 @@ function renderBattle() {
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         const amount=rawDamage+conditionalBonus+weaknessBonus;
-        const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\\.?$/i);
+        const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\.?$/i);
         if(conditionEffect){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         player.attackUsedThisTurn=true;
