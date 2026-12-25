@@ -577,7 +577,7 @@ function renderBattle() {
         const isCurrent=match.currentPlayer===index;
         const canAttach=isCurrent&&player.energyZone.available!==null&&!player.attachedThisTurn;
         const activeButton=canAttach?"<button class=\"subtle-button\" data-energy-target=\"active\" data-player-index=\""+index+"\">"+player.energyZone.available+"をバトル場につける</button>":"";
-        const activeCard=allCards.find(card=>card.id===player.active);const activeConditions=ensureConditions(player);const activeAbility=activeCard?.abilities?.find(item=>item&&item.name);const abilityButton=isCurrent&&activeAbility&&!player.activeAbilityUsedThisTurn?"<button class=\\"subtle-button\\" data-use-ability=\\""+index+"\\">特性「"+escapeHtml(activeAbility.name)+"」を使う</button>":"";
+        const activeCard=allCards.find(card=>card.id===player.active);const activeConditions=ensureConditions(player);const activeAbility=activeCard?.abilities?.find(item=>item&&item.name);const abilityButton=isCurrent&&activeAbility&&!player.activeAbilityUsedThisTurn?"<button class=\"subtle-button\" data-use-ability=\""+index+"\">特性「"+escapeHtml(activeAbility.name)+"」を使う</button>":"";
         const retreatCost=Math.max(0,Number(activeCard?.retreatCost??activeCard?.retreat??0)||0);
         const canRetreat=isCurrent&&!player.retreatUsedThisTurn&&!activeConditions.asleep&&!activeConditions.paralyzed&&player.bench.length>0&&(player.activeEnergy||[]).length>=retreatCost;
         const retreatButton=player.bench.length?"<p class=\"card-stats\">にげるエネルギー："+retreatCost+"個</p>"+(canRetreat?"<span class=\"muted\">ベンチのポケモンを選んで交代できます。</span>":(isCurrent&&player.retreatUsedThisTurn?"<span class=\"muted\">このターンはすでににげています。</span>":"")):"";
