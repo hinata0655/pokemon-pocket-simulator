@@ -1145,7 +1145,7 @@ function renderBattle() {
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
-        const amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
+        let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
         const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\.?$/i);
         if(conditionEffect&&!attackFailed){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
         // ワザ使用後に自分のバトルポケモンを回復する効果。
@@ -1160,6 +1160,21 @@ function renderBattle() {
           const removed=player.activeEnergy.splice(0);
           player.discard.push(...removed.map(type=>"エネルギー:"+type));
           match.log.push("ワザ効果："+cardLabel(player.active)+"のエネルギー"+removed.length+"個をトラッシュしました。");
+        }
+        // 相手のバトル場とベンチ全員に同時に追加ダメージを与える効果。
+        const allOpponentDamage=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to[ ]+each of your opponent's pok[eé]mon\.?$/i);
+        // 相手のバトル場とベンチ1匹に同じ追加ダメージを与える効果。
+        const activeAndBenchDamage=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to your opponent's active pok[eé]mon and 1 of their benched pok[eé]mon\.?$/i);
+        if(!attackFailed&&allOpponentDamage){
+          const extra=Number(allOpponentDamage[1]);
+          amount+=extra;
+          applyDamageToOpponentBench(playerIndex,extra,"all",attack.name);
+          match.log.push("ワザ効果：相手のバトル場とベンチ全員にそれぞれ"+extra+"ダメージ。");
+        }else if(!attackFailed&&activeAndBenchDamage){
+          const extra=Number(activeAndBenchDamage[1]);
+          amount+=extra;
+          applyDamageToOpponentBench(playerIndex,extra,"one",attack.name);
+          match.log.push("ワザ効果：相手のバトル場とベンチ1匹にそれぞれ"+extra+"ダメージ。");
         }
         // ベンチへの追加ダメージ。ベンチへのダメージには弱点を加算しない。
         const benchDamageEffect=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to[ ]+(1 of your opponent's benched pok[eé]mon|each of your opponent's benched pok[eé]mon|all of your opponent's benched pok[eé]mon)\.?$/i);
