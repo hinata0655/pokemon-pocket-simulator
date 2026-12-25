@@ -882,6 +882,7 @@ function renderBattle() {
           match.log.push(opponent.deckName+"："+cardLabel(knockedOutId)+"がきぜつ。CPU "+(playerIndex+1)+"が"+prize+"ポイント獲得しました。");
           opponent.activeEnergy=[];
           opponent.activeDamage=0;
+          opponent.activeConditions=emptyConditions();
           if(opponent.bench.length){
             opponent.active=opponent.bench.shift();
             opponent.activeEnergy=opponent.benchEnergy.shift()||[];
