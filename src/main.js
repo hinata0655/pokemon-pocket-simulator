@@ -862,6 +862,45 @@ function renderBattle() {
         if(/^(?:this pok[eé]mon|your active pok[eé]mon) has no damage on it$/.test(c))return sourceBenchIndex===null?(Number(player?.activeDamage)||0)===0:(Number(player?.benchDamage?.[sourceBenchIndex])||0)===0;
         return null;
       };
+      const applyDamageToOpponentBench=(ownerIndex,amount,targetMode,sourceName)=>{
+        const owner=match.players[ownerIndex],target=match.players[1-ownerIndex];
+        if(!owner||!target||amount<=0||!target.bench?.length)return 0;
+        let indices=target.bench.map((id,index)=>index);
+        if(targetMode==="one"){
+          indices.sort((a,b)=>{
+            const ca=allCards.find(card=>card.id===target.bench[a]),cb=allCards.find(card=>card.id===target.bench[b]);
+            const ra=Math.max(0,Number(ca?.health??ca?.hp??9999)-(target.benchDamage?.[a]||0));
+            const rb=Math.max(0,Number(cb?.health??cb?.hp??9999)-(target.benchDamage?.[b]||0));
+            return ra-rb;
+          });
+          indices=indices.slice(0,1);
+        }
+        let knocked=0;
+        for(const index of indices.sort((a,b)=>b-a)){
+          const id=target.bench[index],card=allCards.find(item=>item.id===id);
+          target.benchDamage[index]=(target.benchDamage[index]||0)+amount;
+          match.log.push("ワザ効果："+cardLabel(id)+"（ベンチ）に"+amount+"ダメージ。");
+          const hp=Number(card?.health??card?.hp??0);
+          if(hp>0&&target.benchDamage[index]>=hp){
+            const name=String(card?.name||"");
+            const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);
+            owner.points+=prize;
+            target.discard.push(...(target.benchStacks?.[index]||[]),id,...(target.benchEnergy?.[index]||[]).map(type=>"エネルギー:"+type));
+            target.bench.splice(index,1);
+            target.benchEnergy.splice(index,1);
+            target.benchDamage.splice(index,1);
+            target.benchStacks?.splice(index,1);
+            target.benchEvolvedThisTurn?.splice(index,1);
+            target.benchPlayedThisTurn?.splice(index,1);
+            target.benchAbilityUsedThisTurn?.splice(index,1);
+            knocked++;
+            match.log.push(target.deckName+"："+cardLabel(id)+"がベンチでワザ効果によりきぜつ。CPU "+(ownerIndex+1)+"が"+prize+"ポイント獲得。");
+          }
+        }
+        if(owner.points>=3){match.status="finished";match.winner=ownerIndex;match.log.push("3ポイントに到達したため、CPU "+(ownerIndex+1)+"の勝利です。");}
+        if(knocked)match.log.push("ワザ「"+sourceName+"」のベンチきぜつ："+knocked+"匹。");
+        return knocked;
+      };
       const applyAbilityDamageToDamagedOpponent=(ownerIndex,amount,abilityName)=>{
         const owner=match.players[ownerIndex],target=match.players[1-ownerIndex];
         if(!owner||!target)return;
@@ -1121,6 +1160,12 @@ function renderBattle() {
           const removed=player.activeEnergy.splice(0);
           player.discard.push(...removed.map(type=>"エネルギー:"+type));
           match.log.push("ワザ効果："+cardLabel(player.active)+"のエネルギー"+removed.length+"個をトラッシュしました。");
+        }
+        // ベンチへの追加ダメージ。ベンチへのダメージには弱点を加算しない。
+        const benchDamageEffect=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to[ ]+(1 of your opponent's benched pok[eé]mon|each of your opponent's benched pok[eé]mon|all of your opponent's benched pok[eé]mon)\.?$/i);
+        if(benchDamageEffect&&!attackFailed){
+          const targetMode=/^1 of /i.test(benchDamageEffect[2])?"one":"all";
+          applyDamageToOpponentBench(playerIndex,Number(benchDamageEffect[1]),targetMode,attack.name);
         }
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         player.attackUsedThisTurn=true;
