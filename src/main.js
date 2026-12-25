@@ -825,6 +825,37 @@ function renderBattle() {
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
           else match.log.push("カード効果データがないため、自動処理していません。");
         }
+        // ワザの効果によるバトル場とベンチの入れ替え。ダメージ・きぜつ処理の後に適用する。
+        const switchAttackOwn=/^(?:switch|switch your) your active pok[eé]mon with 1 of your benched pok[eé]mon\.?$/i.test(attackEffect);
+        const switchAttackOpponent=/^(?:switch|switch your) your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon\.?$/i.test(attackEffect);
+        if(!attackFailed&&(switchAttackOwn||switchAttackOpponent)&&match.status!=="finished"){
+          const target=switchAttackOpponent?opponent:player;
+          if(target?.bench?.length){
+            const index=Math.floor(Math.random()*target.bench.length);
+            const nextActive=target.bench.splice(index,1)[0];
+            const nextEnergy=(target.benchEnergy||[]).splice(index,1)[0]||[];
+            const nextDamage=(target.benchDamage||[]).splice(index,1)[0]||0;
+            const nextStack=(target.benchStacks||[]).splice(index,1)[0]||[];
+            const nextEvolved=(target.benchEvolvedThisTurn||[]).splice(index,1)[0]||false;
+            const nextPlayed=(target.benchPlayedThisTurn||[]).splice(index,1)[0]||false;
+            target.benchAbilityUsedThisTurn=target.benchAbilityUsedThisTurn||target.bench.map(()=>false);
+            const nextAbilityUsed=target.benchAbilityUsedThisTurn.splice(index,1)[0]||false;
+            target.bench.push(target.active);
+            target.benchEnergy.push(target.activeEnergy||[]);
+            target.benchDamage.push(target.activeDamage||0);
+            target.benchStacks.push(target.activeStack||[]);
+            target.benchEvolvedThisTurn.push(target.evolvedThisTurn||false);
+            target.benchPlayedThisTurn.push(target.activePlayedThisTurn||false);
+            target.benchAbilityUsedThisTurn.push(target.activeAbilityUsedThisTurn||false);
+            target.active=nextActive;target.activeEnergy=nextEnergy;target.activeDamage=nextDamage;
+            target.activeStack=nextStack;target.evolvedThisTurn=nextEvolved;
+            target.activePlayedThisTurn=nextPlayed;target.activeAbilityUsedThisTurn=nextAbilityUsed;
+            target.activeConditions=emptyConditions();
+            match.log.push("ワザ効果："+(switchAttackOpponent?"相手":"自分")+"のバトル場を"+cardLabel(nextActive)+"に入れ替えました。");
+          }else{
+            match.log.push("ワザ効果：入れ替え先のベンチポケモンがいないため、入れ替えませんでした。");
+          }
+        }
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       }));
