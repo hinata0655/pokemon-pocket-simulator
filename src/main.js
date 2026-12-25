@@ -875,7 +875,7 @@ function renderBattle() {
         if(!ability)return;
         player.benchAbilityUsedThisTurn[benchIndex]=true;
         const raw=String(ability.effect||"").trim();
-        const effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
+        let effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
         const draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
         const healSelf=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from this pok[eé]mon\.?$/i);
         const healBench=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from 1 of your benched pok[eé]mon\.?$/i);
@@ -917,7 +917,7 @@ function renderBattle() {
         if(!ability)return;
         player.activeAbilityUsedThisTurn=true;
         const raw=String(ability.effect||"").trim();
-        const effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
+        let effect=raw.replace(/^once during your turn,[ ]*(?:you may use this ability\.?[ ]*)?/i,"").replace(/^you may[ ]+/i,"").trim().replace(/[’‘]/g,"'");
         const draw=effect.match(/^(?:draw|draws)[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
         const heal=effect.match(/^heal[ ]+([0-9]+)[ ]+damage from your active pok[eé]mon\.?$/i);
         const attach=effect.match(/^attach a \[([GRWLPFDM])\] energy from your energy zone to your active pok[eé]mon\.?$/i);
