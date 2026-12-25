@@ -574,6 +574,7 @@ function renderBattle() {
       return attached.length>=cost.length;
     };
     board.hidden=false;
+    let autoTurnRunning=false;
     const renderBoard=()=>{
       board.innerHTML="<h2>対戦状況</h2><p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>{
         const isCurrent=match.currentPlayer===index;
@@ -1193,7 +1194,6 @@ function renderBattle() {
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
       }));
-      let autoTurnRunning=false;
       board.querySelector("#battle-auto-turn").addEventListener("click",async()=>{
         if(autoTurnRunning||match.status==="finished")return;
         autoTurnRunning=true;
