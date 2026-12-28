@@ -594,7 +594,7 @@ function renderBattle() {
     board.hidden=false;
     let autoTurnRunning=false;
     const renderBoard=()=>{
-      board.innerHTML="<h2>対戦状況</h2><p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>{
+      board.innerHTML="<h2>対戦状況</h2>"+(match.stadium?"<p class=\"battle-turn-order\">スタジアム："+escapeHtml(cardLabel(match.stadium.id))+"</p>":"")+"<p class=\"battle-turn-order\">先攻：CPU "+(match.firstPlayer+1)+"　／　後攻：CPU "+(match.secondPlayer+1)+"<br>第"+match.turn+"ターン：CPU "+(match.currentPlayer+1)+"の番</p>"+match.players.map((player,index)=>{
         const isCurrent=match.currentPlayer===index;
         const activeStadium=match.stadium?allCards.find(c=>c.id===match.stadium.id):null;
         const activeStadiumText=String(activeStadium?.effect||"").toLowerCase();
@@ -1456,7 +1456,9 @@ function renderBattle() {
         const owner=match.players[ownerIndex],target=match.players[1-ownerIndex];
         if(!owner||!target)return;
         let knockedBench=0;
-        for(let i=(target.bench||[]).length-1;i>=0;i--){
+        const currentStadium=match.stadium?allCards.find(c=>c.id===match.stadium.id):null;
+        const protectsBench=/prevent all damage done to benched pok[eé]mon \(both yours and your opponent's\) by the opponent's attacks and abilities/i.test(String(currentStadium?.effect||""));
+        for(let i=(target.bench||[]).length-1;i>=0&&!protectsBench;i--){
           if((target.benchDamage?.[i]||0)<=0)continue;
           target.benchDamage[i]=(target.benchDamage[i]||0)+amount;
           const card=allCards.find(item=>item.id===target.bench[i]);
@@ -2196,7 +2198,9 @@ function renderBattle() {
         const benchIndex=Number(button.dataset.retreatIndex);
         if(playerIndex!==match.currentPlayer||player.retreatUsedThisTurn||!Number.isInteger(benchIndex)||!player.bench[benchIndex])return;
         const activeCard=allCards.find(card=>card.id===player.active);
-        const cost=Math.max(0,Number(activeCard?.retreatCost??activeCard?.retreat??0)||0);
+        const currentStadium=match.stadium?allCards.find(c=>c.id===match.stadium.id):null;
+        const reducePsychicRetreat=/retreat cost of each \[ p \] pok[eé]mon in play \(both yours and your opponent's\) is 2 less/i.test(String(currentStadium?.effect||""));
+        const cost=Math.max(0,(Number(activeCard?.retreatCost??activeCard?.retreat??0)||0)-(reducePsychicRetreat&&jaType(activeCard?.element)==="超"?2:0));
         if((player.activeEnergy||[]).length<cost)return;
         const discarded=player.activeEnergy.splice(0,cost);
         player.discard.push(...discarded.map(type=>"エネルギー:"+type));const hadConditions=Object.values(ensureConditions(player)).some(Boolean);player.activeConditions=emptyConditions();if(hadConditions)match.log.push(player.deckName+"："+cardLabel(player.active)+"はにげて状態異常が回復しました。");
