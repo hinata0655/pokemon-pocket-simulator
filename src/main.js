@@ -1525,6 +1525,7 @@ function renderBattle() {
           if(!heads){
             player.activeDamage=(player.activeDamage||0)+20;
             if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedThisTurn=true;}
+        player.ignoreWeaknessThisAttack=false;
         player.attackUsedThisTurn=true;
             const confusedCard=allCards.find(card=>card.id===player.active),confusedHp=Number(confusedCard?.health??confusedCard?.hp??0);
             if(confusedHp>0&&player.activeDamage>=confusedHp){
@@ -1775,10 +1776,86 @@ function renderBattle() {
           const copied=(opponentActive?.attacks||[]).slice().sort((a,b)=>Number.parseInt(String(b.damage||"").match(/\d+/)?.[0]||"0",10)-Number.parseInt(String(a.damage||"").match(/\d+/)?.[0]||"0",10))[0];
           if(copied){conditionalBonus+=Math.max(0,Number.parseInt(String(copied.damage||"").match(/\d+/)?.[0]||"0",10)-rawDamage);match.log.push("ワザ効果：相手の「"+copied.name+"」をコピーしました（基礎ダメージを参照）。");}
         }
+        // さらにカードデータ内で確認されたワザ効果を処理する。
+        if(!attackFailed){
+          if(/^draw 1 card\.?$/i.test(attackEffect)){drawOne(player);}
+          const discardAllTyped=attackEffect.match(/discard all \[([A-Z])\] energy from this pok[eé]mon/i);
+          if(discardAllTyped){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"})[discardAllTyped[1]],removed=[];for(let i=player.activeEnergy.length-1;i>=0;i--)if(player.activeEnergy[i]===type)removed.push(...player.activeEnergy.splice(i,1));player.discard.push(...removed.map(x=>"エネルギー:"+x));}
+          const randomTwo= /discard 2 random energy from this pok[eé]mon/i.test(attackEffect);
+          if(randomTwo){for(let n=0;n<2&&player.activeEnergy.length;n++){const at=Math.floor(Math.random()*player.activeEnergy.length),energy=player.activeEnergy.splice(at,1)[0];player.discard.push("エネルギー:"+energy);}}
+          const opponentSpecific=attackEffect.match(/discard a \[([A-Z])\] energy from your opponent's active pok[eé]mon/i);
+          if(opponentSpecific){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"})[opponentSpecific[1]],at=opponent.activeEnergy.indexOf(type);if(at>=0){const removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}}
+          const topThreeOpponent=/discard the top 3 cards of your opponent's deck/i.test(attackEffect);
+          const topThreeSelf=/discard the top 3 cards of your deck/i.test(attackEffect);
+          if(topThreeOpponent){opponent.discard.push(...opponent.deck.splice(0,3));match.log.push("ワザ効果：相手の山札の上から3枚をトラッシュしました。");}
+          if(topThreeSelf){player.discard.push(...player.deck.splice(0,3));match.log.push("ワザ効果：自分の山札の上から3枚をトラッシュしました。");}
+          if(/draw cards until you have the same number of cards in your hand as your opponent/i.test(attackEffect)){let count=0;while(player.hand.length<opponent.hand.length&&player.deck.length){drawOne(player);count++;}match.log.push("ワザ効果："+count+"枚引きました。");}
+          if(/your opponent reveals their hand/i.test(attackEffect))match.log.push("ワザ効果：相手の手札を確認しました（"+opponent.hand.map(cardLabel).join("、")+"）。");
+          const ownEnergyScale=attackEffect.match(/this attack does ([0-9]+) more damage for each energy attached to this pok[eé]mon/i);
+          if(ownEnergyScale)conditionalBonus+=Number(ownEnergyScale[1])*(player.activeEnergy||[]).length;
+          const typedEnergyScale=attackEffect.match(/this attack does ([0-9]+) more damage for each \[([A-Z])\] energy attached to this pok[eé]mon/i);
+          if(typedEnergyScale){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"})[typedEnergyScale[2]];conditionalBonus+=Number(typedEnergyScale[1])*(player.activeEnergy||[]).filter(x=>x===type).length;}
+          const pointScale=attackEffect.match(/this attack does ([0-9]+) more damage for each point you have gotten/i);
+          if(pointScale)conditionalBonus+=Number(pointScale[1])*(player.points||0);
+          const opponentRetreatScale=attackEffect.match(/this attack does ([0-9]+) more damage for each energy in your opponent's active pok[eé]mon's retreat cost/i);
+          if(opponentRetreatScale)conditionalBonus+=Number(opponentRetreatScale[1])*Number(opponentActive?.retreatCost??opponentActive?.retreat??0);
+          const discardItemScale=attackEffect.match(/this attack does ([0-9]+) more damage for each item card in your discard pile/i);
+          if(discardItemScale)conditionalBonus+=Number(discardItemScale[1])*player.discard.filter(id=>allCards.find(c=>c.id===id)?.category==="グッズ").length;
+          const discardPokemonScale=attackEffect.match(/this attack does ([0-9]+) more damage for each pok[eé]mon in your discard pile/i);
+          if(discardPokemonScale)conditionalBonus+=Number(discardPokemonScale[1])*player.discard.filter(id=>allCards.find(c=>c.id===id)?.category==="ポケモン").length;
+          const supporterDiscardScale=attackEffect.match(/this attack does ([0-9]+) more damage for each supporter card in your discard pile/i);
+          if(supporterDiscardScale)conditionalBonus+=Number(supporterDiscardScale[1])*player.discard.filter(id=>allCards.find(c=>c.id===id)?.category==="サポート").length;
+          const opponentPokemonEnergyScale=attackEffect.match(/this attack does ([0-9]+) damage for each energy attached to all of your opponent's pok[eé]mon/i);
+          if(opponentPokemonEnergyScale)conditionalBonus+=Number(opponentPokemonEnergyScale[1])*((opponent.activeEnergy||[]).length+(opponent.benchEnergy||[]).reduce((n,x)=>n+x.length,0));
+          const ownBenchTyped=attackEffect.match(/this attack does ([0-9]+) damage for each of your benched \[([A-Z])\] pok[eé]mon/i);
+          if(ownBenchTyped){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"})[ownBenchTyped[2]];conditionalBonus+=Number(ownBenchTyped[1])*(player.bench||[]).filter(id=>allCards.find(c=>c.id===id)?.element===type).length;}
+          const evolutionBench=attackEffect.match(/this attack does ([0-9]+) more damage for each evolution pok[eé]mon on your bench/i);
+          if(evolutionBench)conditionalBonus+=Number(evolutionBench[1])*(player.bench||[]).filter(id=>{const c=allCards.find(x=>x.id===id);return c&&/1進化|2進化|stage 1|stage 2/i.test(String(c.stage||""));}).length;
+          const remainingHpEqual=/this attack does damage to your opponent's active pok[eé]mon equal to this pok[eé]mon's remaining hp/i.test(attackEffect);
+          if(remainingHpEqual){const hp=Number(activeCard?.health??activeCard?.hp??0);conditionalBonus=Math.max(0,hp-(Number(player.activeDamage)||0)-rawDamage);}
+          const damagedEqual=/this attack does damage to your opponent's active pok[eé]mon equal to the damage this pok[eé]mon has on it/i.test(attackEffect);
+          if(damagedEqual)conditionalBonus=Math.max(0,(Number(player.activeDamage)||0)-rawDamage);
+          const halving=/halve your opponent's active pok[eé]mon's remaining hp, rounded down/i.test(attackEffect);
+          if(halving){const hp=Number(opponentActive?.health??opponentActive?.hp??0),remaining=Math.max(0,hp-(opponent.activeDamage||0));conditionalBonus=Math.max(0,Math.floor(remaining/2)-(rawDamage));}
+          const energyPerHead=attackEffect.match(/flip a coin for each energy attached to this pok[eé]mon\. this attack does ([0-9]+) damage for each heads/i);
+          if(energyPerHead){let heads=0;for(let n=0;n<(player.activeEnergy||[]).length;n++)if(Math.random()<0.5)heads++;conditionalBonus+=Math.max(0,heads*Number(energyPerHead[1])-rawDamage);match.log.push("ワザ効果：エネルギーごとのコイントスでオモテ"+heads+"回。");}
+          const twoHeads=attackEffect.match(/flip 2 coins\. if both of them are heads, this attack does ([0-9]+) more damage/i);
+          if(twoHeads){const heads=(Math.random()<0.5?1:0)+(Math.random()<0.5?1:0);if(heads===2)conditionalBonus+=Number(twoHeads[1]);}
+          const bothConfused=/both active pok[eé]mon are now confused/i.test(attackEffect);
+          const bothAsleep=/both active pok[eé]mon are now asleep/i.test(attackEffect);
+          if(bothConfused||bothAsleep){const key=bothConfused?"confused":"asleep";ensureConditions(player)[key]=true;ensureConditions(opponent)[key]=true;match.log.push("ワザ効果：両方のバトルポケモンに状態異常を与えました。");}
+          const bothActiveStatus=attackEffect.match(/both active pok[eé]mon are now (confused|asleep)/i);
+          if(bothActiveStatus){const key=bothActiveStatus[1].toLowerCase();ensureConditions(player)[key]=true;ensureConditions(opponent)[key]=true;}
+          if(/this attack's damage isn't affected by weakness/i.test(attackEffect))player.ignoreWeaknessThisAttack=true;
+          const nextNamedBonus=attackEffect.match(/during your next turn, this pok[eé]mon's ([^']+) attack does \+([0-9]+) damage/i);
+          if(nextNamedBonus){player.nextAttackBonuses=player.nextAttackBonuses||{};player.nextAttackBonuses[nextNamedBonus[1].toLowerCase()]=Number(nextNamedBonus[2]);}
+          const nextNoAttack=attackEffect.match(/during your next turn, this pok[eé]mon can't use ([^.]+)\.?/i);
+          if(nextNoAttack){player.cannotUseAttackNameTurn=match.turn+2;player.cannotUseAttackName=nextNoAttack[1].toLowerCase();}
+          const preventAll=attackEffect.match(/during your opponent's next turn, prevent all damage done to this pok[eé]mon by attacks/i);
+          if(preventAll)player.preventAttackDamageTurn=match.turn+1;
+          const preventSmall=attackEffect.match(/during your opponent's next turn, prevent all damage done to this pok[eé]mon by attacks if that damage is ([0-9]+) or less/i);
+          if(preventSmall){player.preventAttackDamageTurn=match.turn+1;player.preventAttackDamageMax=Number(preventSmall[1]);}
+          const noWeakness=attackEffect.match(/during your opponent's next turn, this pok[eé]mon has no weakness/i);
+          if(noWeakness)player.noWeaknessTurn=match.turn+1;
+          const loseAbility=/the defending pok[eé]mon loses all abilities\. this effect lasts until the defending pok[eé]mon leaves the active spot/i.test(attackEffect);
+          if(loseAbility)opponent.abilitiesSuppressed=true;
+          const attackSwitchCoin=/flip a coin\. if heads, your opponent shuffles their active pok[eé]mon back into their deck/i.test(attackEffect);
+          if(attackSwitchCoin&&Math.random()<0.5&&opponent.bench.length){const old=opponent.active;opponent.deck.push(old);opponent.active=opponent.bench.shift();opponent.activeEnergy=opponent.benchEnergy.shift()||[];opponent.activeDamage=opponent.benchDamage.shift()||0;opponent.activeStack=opponent.benchStacks.shift()||[];opponent.activeConditions=emptyConditions();match.log.push("ワザ効果：相手のバトルポケモンを山札に戻しました。");}
+          const flipHand=/flip a coin\. if heads, put your opponent's active pok[eé]mon into their hand/i.test(attackEffect);
+          if(flipHand&&Math.random()<0.5&&opponent.bench.length){opponent.hand.push(opponent.active,...(opponent.activeStack||[]));opponent.active=opponent.bench.shift();opponent.activeEnergy=opponent.benchEnergy.shift()||[];opponent.activeDamage=opponent.benchDamage.shift()||0;opponent.activeStack=opponent.benchStacks.shift()||[];opponent.activeConditions=emptyConditions();}
+          const flipKnockout=/flip 2 coins\. if both of them are heads, your opponent's active pok[eé]mon is knocked out/i.test(attackEffect);
+          if(flipKnockout&&(Math.random()<0.25)&&opponent.active){const hp=Number(opponentActive?.health??opponentActive?.hp??0);opponent.activeDamage=Math.max(opponent.activeDamage||0,hp);}
+          const opponentRemainingTen=/flip a coin\. if heads, your opponent's active pok[eé]mon's remaining hp is now 10/i.test(attackEffect);
+          if(opponentRemainingTen&&Math.random()<0.5){const hp=Number(opponentActive?.health??opponentActive?.hp??0);opponent.activeDamage=Math.max(0,hp-10);}
+          const opponentHandItem=/discard a random item card from your opponent's hand/i.test(attackEffect);
+          if(opponentHandItem){const candidates=opponent.hand.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.category==="グッズ");if(candidates.length){const x=candidates[Math.floor(Math.random()*candidates.length)];opponent.hand.splice(x.index,1);opponent.discard.push(x.id);}}
+          const topRandomEvolution=attackEffect.match(/put a random card that evolves from ([^ ]+) from your deck into your hand/i);
+          if(topRandomEvolution){const baseName=topRandomEvolution[1].toLowerCase();takeRandomFromDeck(c=>c?.evolves_from&&String(c.evolves_from).toLowerCase()===baseName,"hand","指定ポケモンから進化するカードを手札に");}
+        }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
-        const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
+        const weaknessBonus=!player.ignoreWeaknessThisAttack&&weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
         if(opponent.preventAttackDamageTurn===match.turn){amount=0;match.log.push("ワザ効果：相手の防御効果によりダメージとワザの効果を防ぎました。");}
         else if(opponent.damageReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(opponent.damageReduction)||0);amount-=reduced;match.log.push("ワザ効果：受けるダメージを"+reduced+"軽減しました。");}
