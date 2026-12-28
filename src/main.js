@@ -1050,6 +1050,86 @@ function renderBattle() {
           }else match.log.push("カード効果：相手のバトル場に対象のエネルギーがありませんでした。");
           effectHandled=true;
         }
+        // 実在カードの山札上部確認・選別効果。
+        const topThreeLook=/^look at the top 3 cards of your deck\.?$/i.test(effect);
+        const topThreeChoose=/^look at the top 3 cards of your deck and put 1 of them into your hand\. shuffle back into your deck\.?$/i.test(effect);
+        const topFourStageOne=/^look at the top 4 cards of your deck\. put all stage 1 pok[eé]mon you find there into your hand\. shuffle the other cards back into your deck\.?$/i.test(effect);
+        const topFourTools=/^look at the top 4 cards of your deck\. put all pok[eé]mon tool cards you find there into your hand\. shuffle the other cards back into your deck\.?$/i.test(effect);
+        const topPsychic=/^look at the top card of your deck\. if that card is a \[P\] pok[eé]mon, put it into your hand\. if it is not a \[P\] pok[eé]mon, put it on the bottom of your deck\.?$/i.test(effect);
+        if(topThreeLook){
+          const shown=player.deck.slice(0,3).map(id=>cardLabel(id));
+          match.log.push("カード効果：山札の上から"+shown.length+"枚を確認しました："+(shown.join("、")||"カードなし"));
+          effectHandled=true;
+        }else if(topThreeChoose||topFourStageOne||topFourTools){
+          const count=topThreeChoose?3:4;
+          const top=player.deck.splice(0,count);
+          let selected=[];
+          if(topThreeChoose&&top.length)selected=[top[Math.floor(Math.random()*top.length)]];
+          else selected=top.filter(id=>{
+            const c=allCards.find(item=>item.id===id);
+            if(!c)return false;
+            if(topFourStageOne)return c.category==="ポケモン"&&String(c.stage||"").includes("1進化");
+            return c.category==="ポケモンのどうぐ";
+          });
+          selected.forEach(id=>player.hand.push(id));
+          player.deck.push(...top.filter(id=>!selected.includes(id)));
+          for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+          match.log.push("カード効果：山札の上から確認したカードのうち"+selected.length+"枚を手札に加え、残りを山札に戻してシャッフルしました。");
+          effectHandled=true;
+        }else if(topPsychic){
+          if(player.deck.length){
+            const id=player.deck.shift(),c=allCards.find(item=>item.id===id);
+            if(c&&c.category==="ポケモン"&&jaType(c.element)==="超")player.hand.push(id);
+            else player.deck.push(id);
+            match.log.push("カード効果：山札の一番上を確認しました。"+(player.hand.includes(id)?"超ポケモンを手札に加えました。":"条件に合わないカードを山札の下に置きました。"));
+          }else match.log.push("カード効果：山札がありませんでした。");
+          effectHandled=true;
+        }
+        // タイプ・進化段階・エネルギー条件が指定された回復効果。
+        const healGrass=effect.match(/^heal 50 damage from 1 of your \[G\] pok[eé]mon\.?$/i);
+        const healStageTwo=effect.match(/^heal 60 damage from 1 of your stage 2 pok[eé]mon\.?$/i);
+        const healPsychic=effect.match(/^heal 90 damage from 1 of your \[P\] pok[eé]mon that has 2 or more \[P\] energy attached\. if you healed any damage in this way, discard 2 \[P\] energy from that pok[eé]mon\.?$/i);
+        if(healGrass||healStageTwo||healPsychic){
+          const candidates=[{id:player.active,damage:Number(player.activeDamage)||0,energies:player.activeEnergy||[],set:v=>player.activeDamage=v},...(player.bench||[]).map((id,i)=>({id,damage:Number(player.benchDamage?.[i])||0,energies:player.benchEnergy?.[i]||[],set:v=>player.benchDamage[i]=v}))].filter(x=>{
+            const c=allCards.find(item=>item.id===x.id);
+            if(!c||x.damage<=0)return false;
+            if(healGrass)return c.category==="ポケモン"&&jaType(c.element)==="草";
+            if(healStageTwo)return c.category==="ポケモン"&&String(c.stage||"").includes("2進化");
+            return c.category==="ポケモン"&&jaType(c.element)==="超"&&x.energies.filter(e=>e==="超").length>=2;
+          }).sort((a,b)=>b.damage-a.damage);
+          if(candidates.length){
+            const target=candidates[0],amount=healGrass?50:healStageTwo?60:90,before=target.damage;
+            target.set(Math.max(0,before-amount));
+            if(healPsychic&&before>0&&before>Math.max(0,before-amount)){
+              let removed=0;
+              for(let i=target.energies.length-1;i>=0&&removed<2;i--)if(target.energies[i]==="超"){target.energies.splice(i,1);removed++;}
+            }
+            match.log.push("カード効果："+cardLabel(target.id)+"のダメージを"+Math.min(before,amount)+"回復しました。");
+          }else match.log.push("カード効果：条件に合う回復対象がいませんでした。");
+          effectHandled=true;
+        }
+        const drawForMega=/^draw a card for each mega evolution pok[eé]mon ex in play \(both yours and your opponent's\)\.?$/i.test(effect);
+        if(drawForMega){
+          const megaCount=[player,opponentPlayer].reduce((sum,p)=>sum+[p.active,...(p.bench||[])].filter(Boolean).filter(id=>{const c=allCards.find(item=>item.id===id);return !!c?.mega&&!!c?.ex;}).length,0);
+          const drawn=drawCards(player,megaCount);
+          match.log.push("カード効果：場のメガシンカexの数に応じて"+drawn+"枚引きました。");
+          effectHandled=true;
+        }
+        const discardEnergyFromAbility=/^discard a random energy from among the energy attached to all of your opponent's pok[eé]mon that have an ability\.?$/i.test(effect);
+        if(discardEnergyFromAbility){
+          const candidates=[{p:opponentPlayer,energies:opponentPlayer.activeEnergy||[],label:"バトル場"},...(opponentPlayer.bench||[]).map((id,i)=>({p:opponentPlayer,energies:opponentPlayer.benchEnergy?.[i]||[],label:"ベンチ"}))].filter(x=>{
+            const id=x.label==="バトル場"?x.p.active:x.p.bench[[...x.p.bench].findIndex((v,i)=>x.p.benchEnergy?.[i]===x.energies)];
+            const c=allCards.find(item=>item.id===id);
+            return !!c?.abilities?.length&&x.energies.length>0;
+          });
+          const pool=candidates.flatMap(x=>x.energies.map((type,index)=>({type,index,container:x.energies,label:x.label})));
+          if(pool.length){
+            const chosen=pool[Math.floor(Math.random()*pool.length)];
+            chosen.container.splice(chosen.index,1);opponentPlayer.discard.push("エネルギー:"+chosen.type);
+            match.log.push("カード効果：特性を持つ相手ポケモンからエネルギーを1個トラッシュしました。");
+          }else match.log.push("カード効果：対象となる相手ポケモンにエネルギーがありませんでした。");
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
