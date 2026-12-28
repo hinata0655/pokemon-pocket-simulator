@@ -821,7 +821,7 @@ function renderBattle() {
           effectHandled=true;
         }
         // バトル場のポケモンを手札／山札へ戻す効果。進化前カードもまとめ、ベンチから後任を出す。
-        const returnActive=effect.match(/^(?:put|return) (your active pok[eé]mon|your opponent's active pok[eé]mon)(?: and all cards attached to it)? into (your|their) (hand|deck)\\.?$/i);
+        const returnActive=effect.match(/^(?:put|return) (your active pok[eé]mon|your opponent's active pok[eé]mon)(?: and all cards attached to it)? into (your|their) (hand|deck)\.?$/i);
         if(returnActive){
           const isOpponent=/^your opponent/i.test(returnActive[1]);
           const target=isOpponent?match.players[1-playerIndex]:player;
