@@ -1008,6 +1008,48 @@ function renderBattle() {
           match.log.push("カード効果：手札"+returned+"枚を山札に戻してシャッフルし、相手の手札枚数に合わせて"+drawn+"枚引きました。");
           effectHandled=true;
         }
+        // 実在するエネルギー移動・相手の交代／エネルギートラッシュ効果。
+        const moveAnyBenchEnergy=/^move an energy from 1 of your benched pok[eé]mon to your active pok[eé]mon\.?$/i.test(effect);
+        const moveTypedBenchEnergy=effect.match(/^move a \[([RWL])\] ,? ?\[([RWL])\] ,? or \[([RWL])\] energy from 1 of your benched pok[eé]mon to your active pok[eé]mon\.?$/i);
+        if(moveAnyBenchEnergy||moveTypedBenchEnergy){
+          const allowed=moveTypedBenchEnergy?moveTypedBenchEnergy.slice(1).map(code=>({R:"炎",W:"水",L:"雷"}[code.toUpperCase()])):null;
+          const candidates=(player.bench||[]).map((id,index)=>({index,energies:player.benchEnergy?.[index]||[]})).filter(item=>item.energies.some(type=>!allowed||allowed.includes(type)));
+          if(candidates.length){
+            const source=candidates[Math.floor(Math.random()*candidates.length)];
+            const energyIndex=source.energies.findIndex(type=>!allowed||allowed.includes(type));
+            const [energy]=player.benchEnergy[source.index].splice(energyIndex,1);
+            player.activeEnergy.push(energy);
+            match.log.push("カード効果："+energy+"エネルギーをベンチからバトル場に移しました。");
+          }else match.log.push("カード効果：移動できるエネルギーがベンチにありませんでした。");
+          effectHandled=true;
+        }
+        const switchDamagedOpponent=/^switch in 1 of your opponent's benched pok[eé]mon that has damage on it to the active spot\.?$/i.test(effect);
+        const switchDamagedOwn=/^switch your active pok[eé]mon that has damage on it with 1 of your benched pok[eé]mon\.?$/i.test(effect);
+        if(switchDamagedOpponent||switchDamagedOwn){
+          const target=switchDamagedOpponent?opponentPlayer:player;
+          const candidates=(target.bench||[]).map((id,index)=>({id,index,damage:Number(target.benchDamage?.[index])||0})).filter(item=>item.damage>0);
+          const validActive=!switchDamagedOwn||(Number(target.activeDamage)||0)>0;
+          if(candidates.length&&validActive){
+            const chosen=candidates[Math.floor(Math.random()*candidates.length)],i=chosen.index;
+            const next={id:target.bench.splice(i,1)[0],energy:(target.benchEnergy.splice(i,1)[0]||[]),damage:target.benchDamage.splice(i,1)[0]||0,stack:target.benchStacks.splice(i,1)[0]||[],evolved:target.benchEvolvedThisTurn.splice(i,1)[0]||false,played:target.benchPlayedThisTurn.splice(i,1)[0]||false,abilityUsed:target.benchAbilityUsedThisTurn.splice(i,1)[0]||false};
+            target.bench.push(target.active);target.benchEnergy.push(target.activeEnergy||[]);target.benchDamage.push(target.activeDamage||0);target.benchStacks.push(target.activeStack||[]);target.benchEvolvedThisTurn.push(target.evolvedThisTurn||false);target.benchPlayedThisTurn.push(target.activePlayedThisTurn||false);target.benchAbilityUsedThisTurn.push(target.activeAbilityUsedThisTurn||false);
+            target.active=next.id;target.activeEnergy=next.energy;target.activeDamage=next.damage;target.activeStack=next.stack;target.evolvedThisTurn=next.evolved;target.activePlayedThisTurn=next.played;target.activeAbilityUsedThisTurn=next.abilityUsed;target.activeConditions=emptyConditions();
+            match.log.push("カード効果："+(switchDamagedOpponent?"相手":"自分")+"のダメージを受けたポケモンをバトル場に入れ替えました。");
+          }else match.log.push("カード効果：条件に合う交代先がいないため、入れ替えませんでした。");
+          effectHandled=true;
+        }
+        const opponentEnergyDiscard=effect.match(/^discard (?:a \[([RWL])\] energy|a random energy) from your opponent's active pok[eé]mon\.?$/i);
+        if(opponentEnergyDiscard){
+          const energies=opponentPlayer.activeEnergy||[];
+          const wanted=opponentEnergyDiscard[1]?({R:"炎",W:"水",L:"雷"}[opponentEnergyDiscard[1].toUpperCase()]):null;
+          const candidates=energies.map((type,index)=>({type,index})).filter(item=>!wanted||item.type===wanted);
+          if(candidates.length){
+            const chosen=candidates[Math.floor(Math.random()*candidates.length)];
+            energies.splice(chosen.index,1);opponentPlayer.discard.push("エネルギー:"+chosen.type);
+            match.log.push("カード効果：相手のバトル場から"+chosen.type+"エネルギーをトラッシュしました。");
+          }else match.log.push("カード効果：相手のバトル場に対象のエネルギーがありませんでした。");
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
