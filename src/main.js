@@ -741,7 +741,40 @@ function renderBattle() {
           }
           effectHandled=true;
         }
-        // トラッシュからカードを手札／山札へ戻す単純な回収効果。\n        const recoverDiscard=effect.match(/^(?:put|return|take) (a|an|one|1|a random|one random) (pokemon|basic pokemon|trainer card|item card|supporter card|stadium card|card) from your discard pile into your (hand|deck)\.?$/i);\n        const recoverAllDiscard=effect.match(/^(?:put|return) (all|all of your) (pokemon|trainer cards|item cards|supporter cards|stadium cards|cards) from your discard pile into your (hand|deck)\.?$/i);\n        if(recoverDiscard||recoverAllDiscard){\n          const spec=recoverDiscard||recoverAllDiscard;\n          const all=!!recoverAllDiscard;\n          const kind=spec[2].toLowerCase();\n          const destination=spec[3].toLowerCase();\n          const matches=id=>{\n            const card=allCards.find(item=>item.id===id);\n            if(!card)return kind===\"card\"||kind===\"cards\";\n            if(kind.includes(\"pokemon\"))return card.category===\"ポケモン\"&&(!kind.includes(\"basic\")||/たね|basic/i.test(String(card.stage||\"\")));\n            if(kind.includes(\"trainer\")||kind.includes(\"item\")||kind.includes(\"supporter\")||kind.includes(\"stadium\")){\n              if(kind.includes(\"item\"))return card.category===\"グッズ\";\n              if(kind.includes(\"supporter\"))return card.category===\"サポート\";\n              if(kind.includes(\"stadium\"))return card.category===\"スタジアム\";\n              return [\"グッズ\",\"サポート\",\"スタジアム\"].includes(card.category);\n            }\n            return true;\n          };\n          const candidates=player.discard.map((id,index)=>({id,index})).filter(item=>matches(item.id)&&!String(item.id).startsWith(\"エネルギー:\"));\n          const chosen=all?candidates:(candidates.length?[candidates[Math.floor(Math.random()*candidates.length)]]:[]);\n          const indexes=chosen.map(item=>item.index).sort((a,b)=>b-a);\n          const recovered=[];\n          for(const index of indexes)recovered.push(player.discard.splice(index,1)[0]);\n          if(destination===\"hand\")player.hand.push(...recovered);\n          else{\n            player.deck.push(...recovered);\n            for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}\n          }\n          match.log.push(\"カード効果：トラッシュから\"+recovered.length+\"枚を\"+(destination===\"hand\"?\"手札\":\"山札\")+\"に戻しました。\"+(recovered.length?\"\":\"条件に合うカードはありませんでした。\"));\n          effectHandled=true;\n        }\n        // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
+        // トラッシュからカードを手札／山札へ戻す単純な回収効果。
+        const recoverDiscard=effect.match(/^(?:put|return|take) (a|an|one|1|a random|one random) (pokemon|basic pokemon|trainer card|item card|supporter card|stadium card|card) from your discard pile into your (hand|deck)\.?$/i);
+        const recoverAllDiscard=effect.match(/^(?:put|return) (all|all of your) (pokemon|trainer cards|item cards|supporter cards|stadium cards|cards) from your discard pile into your (hand|deck)\.?$/i);
+        if(recoverDiscard||recoverAllDiscard){
+          const spec=recoverDiscard||recoverAllDiscard;
+          const all=!!recoverAllDiscard;
+          const kind=spec[2].toLowerCase();
+          const destination=spec[3].toLowerCase();
+          const matches=id=>{
+            const card=allCards.find(item=>item.id===id);
+            if(!card)return kind==="card"||kind==="cards";
+            if(kind.includes("pokemon"))return card.category==="ポケモン"&&(!kind.includes("basic")||/たね|basic/i.test(String(card.stage||"")));
+            if(kind.includes("trainer")||kind.includes("item")||kind.includes("supporter")||kind.includes("stadium")){
+              if(kind.includes("item"))return card.category==="グッズ";
+              if(kind.includes("supporter"))return card.category==="サポート";
+              if(kind.includes("stadium"))return card.category==="スタジアム";
+              return ["グッズ","サポート","スタジアム"].includes(card.category);
+            }
+            return true;
+          };
+          const candidates=player.discard.map((id,index)=>({id,index})).filter(item=>matches(item.id)&&!String(item.id).startsWith("エネルギー:"));
+          const chosen=all?candidates:(candidates.length?[candidates[Math.floor(Math.random()*candidates.length)]]:[]);
+          const indexes=chosen.map(item=>item.index).sort((a,b)=>b-a);
+          const recovered=[];
+          for(const index of indexes)recovered.push(player.discard.splice(index,1)[0]);
+          if(destination==="hand")player.hand.push(...recovered);
+          else{
+            player.deck.push(...recovered);
+            for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+          }
+          match.log.push("カード効果：トラッシュから"+recovered.length+"枚を"+(destination==="hand"?"手札":"山札")+"に戻しました。"+(recovered.length?"":"条件に合うカードはありませんでした。"));
+          effectHandled=true;
+        }
+        // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
         const basicSearch=/^(?:put a random basic pok[eé]mon from your deck into your hand|search your deck for a basic pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?)[.]?$/i.test(effect);
         const pokemonSearch=/^search your deck for a pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?[.]?$/i.test(effect);
         if(basicSearch||pokemonSearch){
