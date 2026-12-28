@@ -1521,7 +1521,7 @@ function renderBattle() {
           match.log.push("こんらんのコイントス："+(heads?"オモテ。ワザを使います。":"ウラ。ワザは失敗し、自分に20ダメージ。"));
           if(!heads){
             player.activeDamage=(player.activeDamage||0)+20;
-            if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedLastTurn=true;}
+            if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedThisTurn=true;}
         player.attackUsedThisTurn=true;
             const confusedCard=allCards.find(card=>card.id===player.active),confusedHp=Number(confusedCard?.health??confusedCard?.hp??0);
             if(confusedHp>0&&player.activeDamage>=confusedHp){
@@ -1631,6 +1631,7 @@ function renderBattle() {
             const index=0;
             const old={id:player.active,energy:player.activeEnergy||[],damage:player.activeDamage||0,stack:player.activeStack||[],conditions:player.activeConditions||emptyConditions()};
             player.active=player.bench[index];
+            player.activeMovedFromBenchTurn=match.turn;
             player.activeEnergy=(player.benchEnergy||[])[index]||[];
             player.activeDamage=(player.benchDamage||[])[index]||0;
             player.activeStack=(player.benchStacks||[])[index]||[];
@@ -1721,7 +1722,7 @@ function renderBattle() {
           const switchOpponent=/switch out your opponent's active pok[eé]mon to the bench/i.test(attackEffect);
           if(switchOpponent&&opponent.bench.length){const old={id:opponent.active,energy:opponent.activeEnergy||[],damage:opponent.activeDamage||0,stack:opponent.activeStack||[]};const index=0;opponent.active=opponent.bench.splice(index,1)[0];opponent.activeEnergy=opponent.benchEnergy.splice(index,1)[0]||[];opponent.activeDamage=opponent.benchDamage.splice(index,1)[0]||0;opponent.activeStack=opponent.benchStacks.splice(index,1)[0]||[];opponent.activeConditions=emptyConditions();opponent.bench.push(old.id);opponent.benchEnergy.push(old.energy);opponent.benchDamage.push(old.damage);opponent.benchStacks.push(old.stack);match.log.push("ワザ効果：相手のバトルポケモンをベンチと入れ替えました。");}
           const ownBenchDamage=attackEffect.match(/this attack also does ([0-9]+) damage to each of your benched pok[eé]mon/i);
-          if(ownBenchDamage){const damage=Number(ownBenchDamage[1]);for(let i=0;i<player.bench.length;i++){player.benchDamage[i]=(player.benchDamage[i]||0)+damage;match.log.push("ワザ効果：自分のベンチ「"+cardLabel(player.bench[i])+"」に"+damage+"ダメージ。");}}
+          if(ownBenchDamage){const damage=Number(ownBenchDamage[1]);for(let i=player.bench.length-1;i>=0;i--){player.benchDamage[i]=(player.benchDamage[i]||0)+damage;const benchCard=allCards.find(c=>c.id===player.bench[i]),hp=Number(benchCard?.health??benchCard?.hp??0);match.log.push("ワザ効果：自分のベンチ「"+cardLabel(player.bench[i])+"」に"+damage+"ダメージ。");if(hp>0&&player.benchDamage[i]>=hp){const id=player.bench[i],name=String(benchCard?.name||""),prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);opponent.points+=prize;player.discard.push(...(player.benchStacks?.[i]||[]),id,...(player.benchEnergy?.[i]||[]).map(type=>"エネルギー:"+type));player.bench.splice(i,1);player.benchDamage.splice(i,1);player.benchEnergy.splice(i,1);player.benchStacks?.splice(i,1);player.benchEvolvedThisTurn?.splice(i,1);player.benchPlayedThisTurn?.splice(i,1);player.benchAbilityUsedThisTurn?.splice(i,1);match.log.push("自分のベンチポケモンがきぜつ。相手が"+prize+"ポイント獲得しました。");if(opponent.points>=3){match.status="finished";match.winner=1-playerIndex;}}}}
           const opponentAllDamage=attackEffect.match(/this attack does ([0-9]+) damage to each of your opponent's pok[eé]mon/i);
           if(opponentAllDamage){const damage=Number(opponentAllDamage[1]);conditionalBonus+=damage;applyDamageToOpponentBench(playerIndex,damage,"all",attack.name);}
           const ownBenchScale=attackEffect.match(/this attack does ([0-9]+) damage for each of your benched pok[eé]mon/i);
@@ -1860,6 +1861,15 @@ function renderBattle() {
             match.winner=playerIndex;
             match.log.push("3ポイントに到達したため、CPU "+(playerIndex+1)+"の勝利です。");
           }
+        }
+        const attackerNow=allCards.find(card=>card.id===player.active),attackerHp=Number(attackerNow?.health??attackerNow?.hp??0);
+        if(match.status!=="finished"&&attackerHp>0&&(player.activeDamage||0)>=attackerHp){
+          const fallenId=player.active,name=String(attackerNow?.name||""),prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);
+          opponent.points+=prize;player.discard.push(...(player.activeStack||[]),fallenId,...(player.activeEnergy||[]).map(type=>"エネルギー:"+type));player.activeStack=[];player.activeEnergy=[];player.activeDamage=0;player.activeConditions=emptyConditions();
+          match.log.push("ワザの反動で"+cardLabel(fallenId)+"がきぜつ。相手が"+prize+"ポイント獲得しました。");
+          if(player.bench.length){player.active=player.bench.shift();player.activeEnergy=player.benchEnergy.shift()||[];player.activeDamage=player.benchDamage.shift()||0;player.activeStack=player.benchStacks.shift()||[];player.activeConditions=emptyConditions();player.activeMovedFromBenchTurn=match.turn;}
+          else{match.status="finished";match.winner=1-playerIndex;}
+          if(opponent.points>=3){match.status="finished";match.winner=1-playerIndex;}
         }
         try{localStorage.setItem("pokemon-pocket-simulator-current-match-v1",JSON.stringify(match));}catch{status.textContent="対戦状態を保存できませんでした。";}
         renderBoard();
