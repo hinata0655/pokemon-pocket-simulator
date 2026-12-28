@@ -962,6 +962,52 @@ function renderBattle() {
           }
           effectHandled=true;
         }
+        // 実在する手札入れ替え・相手の手札妨害効果。
+        const opponentPlayer=match.players[1-playerIndex];
+        const shuffleIntoDeck=(target)=>{
+          const count=target.hand.length;
+          target.deck.push(...target.hand);
+          target.hand=[];
+          for(let i=target.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[target.deck[i],target.deck[j]]=[target.deck[j],target.deck[i]];}
+          return count;
+        };
+        const drawCards=(target,count)=>{
+          let drawn=0;
+          for(let i=0;i<count&&target.deck.length;i++){target.hand.push(target.deck.shift());drawn++;}
+          return drawn;
+        };
+        const bothShuffleDraw=/^each player shuffles the cards in their hand into their deck, then draws that many cards\.?$/i.test(effect);
+        const opponentShuffleDraw=effect.match(/^your opponent shuffles their hand into their deck and draws (a card|[0-9]+ cards)\.?$/i);
+        const opponentShufflePoints=/^your opponent shuffles their hand into their deck and draws a card for each of their remaining points needed to win\.?$/i.test(effect);
+        const opponentDiscardToFour=/^your opponent discards cards from their hand until they have 4 cards in their hand\.?$/i.test(effect);
+        const shuffleHandDrawOpponent=/^shuffle your hand into your deck\. draw a card for each card in your opponent's hand\.?$/i.test(effect);
+        if(bothShuffleDraw){
+          const ownCount=shuffleIntoDeck(player),opponentCount=shuffleIntoDeck(opponentPlayer);
+          const ownDrawn=drawCards(player,ownCount),opponentDrawn=drawCards(opponentPlayer,opponentCount);
+          match.log.push("カード効果：お互いに手札を山札に戻してシャッフルし、それぞれ"+ownDrawn+"枚・"+opponentDrawn+"枚引きました。");
+          effectHandled=true;
+        }else if(opponentShuffleDraw||opponentShufflePoints){
+          const count=opponentShufflePoints?Math.max(0,3-(Number(opponentPlayer.points)||0)):(/^a card$/i.test(opponentShuffleDraw[1])?1:Number(opponentShuffleDraw[1].match(/[0-9]+/)[0]));
+          shuffleIntoDeck(opponentPlayer);
+          const drawn=drawCards(opponentPlayer,count);
+          match.log.push("カード効果：相手は手札を山札に戻してシャッフルし、"+drawn+"枚引きました。");
+          effectHandled=true;
+        }else if(opponentDiscardToFour){
+          let discarded=0;
+          while(opponentPlayer.hand.length>4){
+            const index=Math.floor(Math.random()*opponentPlayer.hand.length);
+            opponentPlayer.discard.push(opponentPlayer.hand.splice(index,1)[0]);
+            discarded++;
+          }
+          match.log.push("カード効果：相手は手札が4枚になるまで"+discarded+"枚トラッシュしました。");
+          effectHandled=true;
+        }else if(shuffleHandDrawOpponent){
+          const count=opponentPlayer.hand.length;
+          const returned=shuffleIntoDeck(player);
+          const drawn=drawCards(player,count);
+          match.log.push("カード効果：手札"+returned+"枚を山札に戻してシャッフルし、相手の手札枚数に合わせて"+drawn+"枚引きました。");
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
