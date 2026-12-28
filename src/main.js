@@ -508,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),benchAbilityUsedThisTurn:bench.map(()=>false),activePlayedThisTurn:false,supporterUsedThisTurn:false,evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],activeAbilityUsedThisTurn:false,activeConditions:{poisoned:false,burned:false,asleep:false,paralyzed:false,confused:false},benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),benchAbilityUsedThisTurn:bench.map(()=>false),activePlayedThisTurn:false,supporterUsedThisTurn:false,evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],activeAbilityUsedThisTurn:false,activeConditions:{poisoned:false,burned:false,asleep:false,paralyzed:false,confused:false},cannotAttackTurn:null,cannotRetreatTurn:null,preventAttackDamageTurn:null,damageReductionTurn:null,damageReduction:0,damageOutputReductionTurn:null,damageOutputReduction:0,benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -582,7 +582,7 @@ function renderBattle() {
         const activeButton=canAttach?"<button class=\"subtle-button\" data-energy-target=\"active\" data-player-index=\""+index+"\">"+player.energyZone.available+"をバトル場につける</button>":"";
         const activeCard=allCards.find(card=>card.id===player.active);const activeConditions=ensureConditions(player);const activeAbility=activeCard?.abilities?.find(item=>item&&item.name);const abilityButton=isCurrent&&activeAbility&&!player.activeAbilityUsedThisTurn?"<button class=\"subtle-button\" data-use-ability=\""+index+"\">特性「"+escapeHtml(activeAbility.name)+"」を使う</button>":"";
         const retreatCost=Math.max(0,Number(activeCard?.retreatCost??activeCard?.retreat??0)||0);
-        const canRetreat=isCurrent&&!player.retreatUsedThisTurn&&!activeConditions.asleep&&!activeConditions.paralyzed&&player.bench.length>0&&(player.activeEnergy||[]).length>=retreatCost;
+        const canRetreat=isCurrent&&!player.retreatUsedThisTurn&&player.cannotRetreatTurn!==match.turn&&!activeConditions.asleep&&!activeConditions.paralyzed&&player.bench.length>0&&(player.activeEnergy||[]).length>=retreatCost;
         const retreatButton=player.bench.length?"<p class=\"card-stats\">にげるエネルギー："+retreatCost+"個</p>"+(canRetreat?"<span class=\"muted\">ベンチのポケモンを選んで交代できます。</span>":(isCurrent&&player.retreatUsedThisTurn?"<span class=\"muted\">このターンはすでににげています。</span>":"")):"";
         const evolutionOptions=player.hand.map((id,handIndex)=>({id,handIndex,card:allCards.find(card=>card.id===id)})).filter(item=>item.card&&item.card.category==="ポケモン"&&item.card.evolves_from);
         const canEvolveBase=(id,used)=>player.turnsTaken>=2&&!used&&allCards.some(card=>card.id===id);
@@ -595,7 +595,7 @@ function renderBattle() {
         const activeCandyButtons=candyEvolutionButtons("active",player.active,player.evolvedThisTurn||player.activePlayedThisTurn);
         const attacksHtml=(activeCard?.attacks||[]).map((attack,attackIndex)=>{
           const cost=attackCost(attack),payable=canPayAttack(player,attack);
-          const disabled=!isCurrent||player.attackUsedThisTurn||!payable||activeConditions.asleep||activeConditions.paralyzed;
+          const disabled=!isCurrent||player.attackUsedThisTurn||player.cannotAttackTurn===match.turn||!payable||activeConditions.asleep||activeConditions.paralyzed;
           return "<button class=\"subtle-button\" data-attack-index=\""+attackIndex+"\" data-player-index=\""+index+"\" "+(disabled?"disabled":"")+">"+escapeHtml(attack.name)+"（"+escapeHtml(cost.join("・")||"コストなし")+"／"+escapeHtml(attack.damage||"効果")+")</button>";
         }).join("");
         const benchHtml=player.bench.length?player.bench.map((id,i)=>{const benchCard=allCards.find(card=>card.id===id),benchAbility=benchCard?.abilities?.find(item=>item&&item.name),abilityButton=isCurrent&&benchAbility&&!player.benchAbilityUsedThisTurn?.[i]?"<button class=\"subtle-button\" data-use-bench-ability=\""+index+"\" data-bench-index=\""+i+"\">特性「"+escapeHtml(benchAbility.name)+"」を使う</button>":"";return "<span class=\"battle-hand-card\">"+escapeHtml(cardLabel(id))+"（"+player.benchEnergy[i].length+"エネ／ダメージ："+(player.benchDamage?.[i]||0)+ "）</span>"+abilityButton+(canAttach?"<button class=\"subtle-button\" data-energy-target=\"bench\" data-bench-index=\""+i+"\" data-player-index=\""+index+"\">"+player.energyZone.available+"をつける</button>":"")+(canRetreat?"<button class=\"subtle-button\" data-retreat-index=\""+i+"\" data-player-index=\""+index+"\">ここに交代</button>":"");}).join(""):"<span class='muted'>なし</span>";
@@ -1643,7 +1643,15 @@ function renderBattle() {
           // 自分への追加ダメージ。
           const selfDamage=attackEffect.match(/this pok[eé]mon also does ([0-9]+) damage to itself/i);
           if(selfDamage){const amountToSelf=Number(selfDamage[1]);player.activeDamage=(player.activeDamage||0)+amountToSelf;match.log.push("ワザ効果："+cardLabel(player.active)+"自身に"+amountToSelf+"ダメージ。");}
-          // 相手のバトルポケモンのエネルギーをランダムにトラッシュ。
+            // 次のターンだけ有効なワザ由来の制限・防御効果。
+          if(/during your opponent's next turn, the defending pok[eé]mon can't retreat/i.test(attackEffect))opponent.cannotRetreatTurn=match.turn+1;
+          if(/during your next turn, this pok[eé]mon can't attack/i.test(attackEffect))player.cannotAttackTurn=match.turn+2;
+          if(/during your opponent's next turn, prevent all damage from[—-]and effects of[—-]attacks done to this pok[eé]mon/i.test(attackEffect))player.preventAttackDamageTurn=match.turn+1;
+          const reduceSelf=attackEffect.match(/during your opponent's next turn, this pok[eé]mon takes [−-]([0-9]+) damage from attacks/i);
+          if(reduceSelf){player.damageReductionTurn=match.turn+1;player.damageReduction=Number(reduceSelf[1]);}
+          const reduceDefender=attackEffect.match(/during your opponent's next turn, attacks used by the defending pok[eé]mon do [−-]([0-9]+) damage/i);
+          if(reduceDefender){opponent.damageOutputReductionTurn=match.turn+1;opponent.damageOutputReduction=Number(reduceDefender[1]);}
+        // 相手のバトルポケモンのエネルギーをランダムにトラッシュ。
           const opponentDiscard=attackEffect.match(/discard a random energy from your opponent's active pok[eé]mon/i);
           if(opponentDiscard&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);match.log.push("ワザ効果：相手のバトルポケモンの"+removed+"エネルギーをトラッシュしました。");}
         }
@@ -1678,6 +1686,9 @@ function renderBattle() {
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
+        if(opponent.preventAttackDamageTurn===match.turn){amount=0;match.log.push("ワザ効果：相手の防御効果によりダメージとワザの効果を防ぎました。");}
+        else if(opponent.damageReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(opponent.damageReduction)||0);amount-=reduced;match.log.push("ワザ効果：受けるダメージを"+reduced+"軽減しました。");}
+        if(player.damageOutputReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(player.damageOutputReduction)||0);amount-=reduced;match.log.push("ワザ効果：このポケモンのワザのダメージを"+reduced+"軽減しました。");}
         const conditionEffect=attackEffect.match(/^(your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)(?: and (poisoned|burned|asleep|paralyzed|confused))?\.?$/i);
         if(conditionEffect&&!attackFailed){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(conditionEffect[1])?player:opponent;const state=ensureConditions(target);for(const kind of [conditionEffect[2],conditionEffect[3]].filter(Boolean).map(x=>x.toLowerCase())){state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}}
         // ワザ使用後に自分のバトルポケモンを回復する効果。
