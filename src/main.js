@@ -521,6 +521,7 @@ function renderBattle() {
     const ensureConditions=player=>{player.activeConditions={...emptyConditions(),...(player.activeConditions||{})};return player.activeConditions;};
     const processBetweenTurns=playerIndex=>{
       const player=match.players[playerIndex],state=ensureConditions(player);
+      if(player.delayedAttackDamage&&player.delayedAttackDamage.turn===match.turn){const delayed=player.delayedAttackDamage.amount||0;player.activeDamage=(player.activeDamage||0)+delayed;player.delayedAttackDamage=null;match.log.push("ワザ効果：遅れて発生するダメージ"+delayed+"を受けました。");}
       if(state.poisoned){player.activeDamage=(player.activeDamage||0)+10;match.log.push(player.deckName+"："+cardLabel(player.active)+"はどくで10ダメージを受けました。");}
       if(state.burned){player.activeDamage=(player.activeDamage||0)+20;match.log.push(player.deckName+"："+cardLabel(player.active)+"はやけどで20ダメージを受けました。");if(Math.random()<0.5){state.burned=false;match.log.push("やけどが回復しました（オモテ）。");}else{match.log.push("やけどは続きます（ウラ）。");}}
       const active=allCards.find(card=>card.id===player.active),hp=Number(active?.health??active?.hp??0);
