@@ -1647,6 +1647,32 @@ function renderBattle() {
           const opponentDiscard=attackEffect.match(/discard a random energy from your opponent's active pok[eé]mon/i);
           if(opponentDiscard&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);match.log.push("ワザ効果：相手のバトルポケモンの"+removed+"エネルギーをトラッシュしました。");}
         }
+        // 追加ダメージ条件の汎用パターン。
+        const energyBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each energy attached to your opponent's active pok[eé]mon/i);
+        if(energyBonus){const bonus=Number(energyBonus[1])*(opponent.activeEnergy||[]).length;conditionalBonus+=bonus;match.log.push("ワザ効果：相手のバトルポケモンのエネルギー数に応じて追加ダメージ"+bonus+"。");}
+        const opponentBenchBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each of your opponent's benched pok[eé]mon/i);
+        if(opponentBenchBonus){const bonus=Number(opponentBenchBonus[1])*(opponent.bench||[]).length;conditionalBonus+=bonus;match.log.push("ワザ効果：相手のベンチ数に応じて追加ダメージ"+bonus+"。");}
+        const bothBenchBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each benched pok[eé]mon \(both yours and your opponent's\)/i);
+        if(bothBenchBonus){const bonus=Number(bothBenchBonus[1])*((player.bench||[]).length+(opponent.bench||[]).length);conditionalBonus+=bonus;match.log.push("ワザ効果：両者のベンチ数に応じて追加ダメージ"+bonus+"。");}
+        const ownDamageBonus=attackEffect.match(/this attack does more damage equal to the damage this pok[eé]mon has on it/i);
+        if(ownDamageBonus){const bonus=Number(player.activeDamage)||0;conditionalBonus+=bonus;match.log.push("ワザ効果：このポケモンが受けているダメージ分を追加。");}
+        const coinUntilMore=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) more damage for each heads/i);
+        const coinUntilDamage=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) damage for each heads/i);
+        if(coinUntilMore||coinUntilDamage){const per=Number((coinUntilMore||coinUntilDamage)[1]);let heads=0;while(heads<30&&Math.random()<0.5)heads++;const bonus=heads*per;if(coinUntilMore)conditionalBonus+=bonus;else amount=undefined;match.log.push("ワザ効果：コイントスでオモテ"+heads+"回。"+(coinUntilMore?"追加":"合計")+"ダメージ"+bonus+"。");if(coinUntilDamage)conditionalBonus+=Math.max(0,bonus-rawDamage);}
+        const ownTypeEnergyBonus=attackEffect.match(/if this pok[eé]mon has at least ([0-9]+) extra \[([A-Z])\] energy attached, this attack does ([0-9]+) more damage/i);
+        if(ownTypeEnergyBonus){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無色"})[ownTypeEnergyBonus[2]],count=(player.activeEnergy||[]).filter(x=>x===type).length;if(count>=Number(ownTypeEnergyBonus[1]))conditionalBonus+=Number(ownTypeEnergyBonus[3]);}
+        const abilityBonus=attackEffect.match(/if your opponent's active pok[eé]mon has an ability, this attack does ([0-9]+) more damage/i);
+        if(abilityBonus&&opponentActive?.abilities?.length)conditionalBonus+=Number(abilityBonus[1]);
+        const toolBonus=attackEffect.match(/if this pok[eé]mon has a pok[eé]mon tool attached, this attack does ([0-9]+) more damage/i);
+        if(toolBonus&&(player.activeTools||[]).length)conditionalBonus+=Number(toolBonus[1]);
+        // 相手ベンチの1匹を指定する追加ダメージ。CPUでは残りHPが最も少ない対象を選ぶ。
+        const onePokemonDamage=attackEffect.match(/this attack does ([0-9]+) damage to 1 of your opponent's (?:benched )?pok[eé]mon/i);
+        if(onePokemonDamage&&!attackFailed){
+          const extra=Number(onePokemonDamage[1]);
+          if(/benched pok[eé]mon/i.test(onePokemonDamage[0])&&(opponent.bench||[]).length)applyDamageToOpponentBench(playerIndex,extra,"one",attack.name);
+          else if((opponent.bench||[]).length)applyDamageToOpponentBench(playerIndex,extra,"one",attack.name);
+          else amount+=extra;
+        }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
