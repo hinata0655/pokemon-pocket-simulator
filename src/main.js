@@ -1130,6 +1130,69 @@ function renderBattle() {
           }else match.log.push("カード効果：対象となる相手ポケモンにエネルギーがありませんでした。");
           effectHandled=true;
         }
+        // 実在カードのコイントス付きサーチ・指定カードサーチ・ポケモン交換。
+        const coinEnergy=/^flip a coin\. if heads, take a \[L\] energy from your energy zone and attach it to 1 of your benched \[L\] pok[eé]mon\.?$/i.test(effect);
+        const coinDeckSearch=/^flip a coin\. if heads, put a random item card from your deck into your hand\. if tails, put a random pok[eé]mon tool card from your deck into your hand\.?$/i.test(effect);
+        if(coinEnergy){
+          if(Math.random()<0.5&&player.energyZone?.available==="雷"){
+            const candidates=(player.bench||[]).map((id,index)=>({id,index,card:allCards.find(item=>item.id===id)})).filter(x=>x.card&&jaType(x.card.element)==="雷");
+            if(candidates.length){
+              const chosen=candidates[Math.floor(Math.random()*candidates.length)];
+              player.benchEnergy[chosen.index]=player.benchEnergy[chosen.index]||[];
+              player.benchEnergy[chosen.index].push("雷");player.energyZone.available=null;
+              match.log.push("カード効果：コイントス成功。ベンチの"+cardLabel(chosen.id)+"に雷エネルギーをつけました。");
+            }else match.log.push("カード効果：コイントス成功しましたが、対象のベンチポケモンがいませんでした。");
+          }else match.log.push("カード効果：コイントス失敗、または雷エネルギーがありませんでした。");
+          effectHandled=true;
+        }else if(coinDeckSearch){
+          const itemWon=Math.random()<0.5;
+          const candidates=player.deck.map(id=>({id,card:allCards.find(item=>item.id===id)})).filter(x=>x.card&&(itemWon?x.card.category==="グッズ":x.card.category==="ポケモンのどうぐ"));
+          if(candidates.length){
+            const chosen=candidates[Math.floor(Math.random()*candidates.length)],i=player.deck.indexOf(chosen.id);
+            player.deck.splice(i,1);player.hand.push(chosen.id);
+            match.log.push("カード効果：コイントス"+(itemWon?"成功":"失敗")+"。"+chosen.card.name+"を手札に加えました。");
+          }else match.log.push("カード効果：コイントス結果に合うカードが山札にありませんでした。");
+          effectHandled=true;
+        }
+        const namedPair=effect.match(/^put 2 random cards from among (.+) from your deck into your hand\.?$/i);
+        const swapPokemon=effect.match(/^put 2 random pok[eé]mon from your deck into your hand\. for each pok[eé]mon you put into your hand in this way, choose a pok[eé]mon to shuffle from your hand into your deck\.?$/i);
+        const swapOnePokemon=effect.match(/^choose a pok[eé]mon in your hand and switch it with a random pok[eé]mon in your deck\.?$/i);
+        if(namedPair||swapPokemon||swapOnePokemon){
+          const names=namedPair?namedPair[1].split(/,\s*and\s*|,\s*/).map(x=>x.trim().replace(/^['"]|['"]$/g,"").toLowerCase()):null;
+          const candidates=player.deck.map(id=>({id,card:allCards.find(item=>item.id===id)})).filter(x=>{
+            if(!x.card)return false;
+            if(namedPair)return names.includes(String(x.card.name||"").toLowerCase());
+            return x.card.category==="ポケモン";
+          });
+          if(swapOnePokemon){
+            const handIndex=player.hand.findIndex(id=>allCards.find(c=>c.id===id)?.category==="ポケモン");
+            if(handIndex>=0&&candidates.length){
+              const selected=player.hand[handIndex],chosen=candidates[Math.floor(Math.random()*candidates.length)],deckIndex=player.deck.indexOf(chosen.id);
+              player.hand.splice(handIndex,1);player.deck.splice(deckIndex,1);player.hand.push(chosen.id);player.deck.push(selected);
+              for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+              match.log.push("カード効果："+cardLabel(selected)+"を山札に戻し、"+chosen.card.name+"を手札に加えました。");
+            }else match.log.push("カード効果：交換できるポケモンが手札または山札にありませんでした。");
+          }else{
+            const wanted=namedPair?2:2;
+            const selected=[];
+            for(let i=0;i<wanted&&candidates.length;i++){
+              const index=Math.floor(Math.random()*candidates.length),chosen=candidates.splice(index,1)[0];
+              const deckIndex=player.deck.indexOf(chosen.id);
+              if(deckIndex>=0){player.deck.splice(deckIndex,1);player.hand.push(chosen.id);selected.push(chosen.id);}
+            }
+            if(swapPokemon){
+              for(let i=0;i<selected.length;i++){
+                const handPokemon=player.hand.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.category==="ポケモン"&&!selected.includes(x.id));
+                if(!handPokemon.length)break;
+                const replace=handPokemon[Math.floor(Math.random()*handPokemon.length)];
+                player.hand.splice(replace.index,1);player.deck.push(replace.id);
+              }
+              for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+            }
+            match.log.push("カード効果："+selected.length+"枚の対象カードを山札から手札に加えました。");
+          }
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
