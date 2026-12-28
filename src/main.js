@@ -1340,6 +1340,7 @@ function renderBattle() {
             const name=String(card?.name||"");
             const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/\\bex\\b|ＥＸ/i.test(name)?2:1);
             owner.points+=prize;
+            target.knockedOutByAttackThisTurn=true;
             target.discard.push(...(target.benchStacks?.[index]||[]),id,...(target.benchEnergy?.[index]||[]).map(type=>"エネルギー:"+type));
             target.bench.splice(index,1);
             target.benchEnergy.splice(index,1);
@@ -1710,6 +1711,11 @@ function renderBattle() {
           const topOpponent=/discard the top card of your opponent's deck/i.test(attackEffect);
           if(topOpponent&&opponent.deck.length){const discarded=opponent.deck.shift();opponent.discard.push(discarded);match.log.push("ワザ効果：相手の山札の一番上をトラッシュしました。");}
           if(/discard the top card of your deck/i.test(attackEffect)&&player.deck.length){const discarded=player.deck.shift();player.discard.push(discarded);match.log.push("ワザ効果：自分の山札の一番上をトラッシュしました。");}
+          if(/discard a random card from your opponent's hand/i.test(attackEffect)&&opponent.hand.length){const at=Math.floor(Math.random()*opponent.hand.length),id=opponent.hand.splice(at,1)[0];opponent.discard.push(id);match.log.push("ワザ効果：相手の手札をランダムに1枚トラッシュしました。");}
+          const opponentEnergyCoin=/flip a coin\. if heads, discard a random energy from your opponent's active pok[eé]mon/i.test(attackEffect);
+          if(opponentEnergyCoin){const heads=Math.random()<0.5;match.log.push("ワザ効果のコイントス："+(heads?"オモテ":"ウラ")+"。");if(heads&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}}
+          if(/flip a coin until you get tails\. for each heads, discard a random energy from your opponent's active pok[eé]mon/i.test(attackEffect)){let heads=0;while(heads<30&&Math.random()<0.5)heads++;for(let n=0;n<heads&&opponent.activeEnergy?.length;n++){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}match.log.push("ワザ効果：コイントスのオモテ"+heads+"回分、相手のエネルギーをトラッシュしました。")}
+
           if(/discard a card from your hand\. if you can't, this attack does nothing/i.test(attackEffect)){if(player.hand.length){const discarded=player.hand.splice(Math.floor(Math.random()*player.hand.length),1)[0];player.discard.push(discarded);match.log.push("ワザ効果：手札を1枚トラッシュしました。");}else{attackFailed=true;match.log.push("ワザ効果：手札がないためワザは失敗しました。");}}
           if(/shuffle your hand into your deck\. draw a card for each card in your opponent's hand/i.test(attackEffect)){const count=opponent.hand.length;player.deck.push(...player.hand);player.hand=[];for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}for(let i=0;i<count;i++)drawOne(player);match.log.push("ワザ効果：手札を山札に戻してシャッフルし、相手の手札枚数分引きました。");}
           // エネルギーゾーンからワザ効果でエネルギーをつける。
@@ -1837,6 +1843,7 @@ function renderBattle() {
           const isMegaEx=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(knockedOutName);
           const prize=isMegaEx?3:(/\bex\b|ＥＸ/i.test(knockedOutName)?2:1);
           player.points+=prize;
+          opponent.knockedOutByAttackThisTurn=true;
           opponent.discard.push(...(opponent.activeStack||[]),knockedOutId);
           opponent.activeStack=[];
           opponent.discard.push(...(opponent.activeEnergy||[]).map(type=>"エネルギー:"+type));
