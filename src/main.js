@@ -820,6 +820,40 @@ function renderBattle() {
           }
           effectHandled=true;
         }
+        // ベンチポケモンを手札へ戻す／山札へ戻す効果。進化前カードも一緒に移動する。
+        const returnBench=effect.match(/^(?:put|return) (1 of your benched pok[eé]mon|your benched pok[eé]mon|all of your benched pok[eé]mon)(?: and all cards attached to it)? into your (hand|deck)\.?$/i);
+        if(returnBench){
+          const allTargets=/^(?:your benched|all of your benched)/i.test(returnBench[1]);
+          const destination=returnBench[2].toLowerCase();
+          const indexes=player.bench.map((id,index)=>index).filter(index=>!!player.bench[index]);
+          const chosen=allTargets?indexes:(indexes.length?[indexes[Math.floor(Math.random()*indexes.length)]]:[]);
+          const returned=[];
+          for(const index of chosen.sort((a,b)=>b-a)){
+            const id=player.bench[index];
+            const stack=(player.benchStacks||[])[index]||[];
+            returned.push(...stack,id);
+            const energies=(player.benchEnergy||[])[index]||[];
+            if(energies.length)player.discard.push(...energies.map(type=>"エネルギー:"+type));
+            player.bench.splice(index,1);
+            player.benchEnergy.splice(index,1);
+            player.benchDamage.splice(index,1);
+            player.benchStacks.splice(index,1);
+            player.benchEvolvedThisTurn.splice(index,1);
+            player.benchPlayedThisTurn.splice(index,1);
+            player.benchAbilityUsedThisTurn.splice(index,1);
+          }
+          if(returned.length){
+            if(destination==="hand")player.hand.push(...returned);
+            else{
+              player.deck.push(...returned);
+              for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+            }
+            match.log.push("カード効果："+returned.length+"枚のポケモンカード（進化前を含む）を"+(destination==="hand"?"手札":"山札")+"に戻しました。付いていたエネルギーはトラッシュしました。");
+          }else{
+            match.log.push("カード効果：戻せるベンチポケモンがいませんでした。");
+          }
+          effectHandled=true;
+        }
         player.discard.push(cardId);
         if(!effectHandled){
           if(effect)match.log.push("カード効果は未対応のため、自動処理していません："+effect);
