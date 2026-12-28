@@ -1658,7 +1658,7 @@ function renderBattle() {
         if(ownDamageBonus){const bonus=Number(player.activeDamage)||0;conditionalBonus+=bonus;match.log.push("ワザ効果：このポケモンが受けているダメージ分を追加。");}
         const coinUntilMore=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) more damage for each heads/i);
         const coinUntilDamage=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) damage for each heads/i);
-        if(coinUntilMore||coinUntilDamage){const per=Number((coinUntilMore||coinUntilDamage)[1]);let heads=0;while(heads<30&&Math.random()<0.5)heads++;const bonus=heads*per;if(coinUntilMore)conditionalBonus+=bonus;else amount=undefined;match.log.push("ワザ効果：コイントスでオモテ"+heads+"回。"+(coinUntilMore?"追加":"合計")+"ダメージ"+bonus+"。");if(coinUntilDamage)conditionalBonus+=Math.max(0,bonus-rawDamage);}
+        if(coinUntilMore||coinUntilDamage){const per=Number((coinUntilMore||coinUntilDamage)[1]);let heads=0;while(heads<30&&Math.random()<0.5)heads++;const bonus=heads*per;if(coinUntilMore)conditionalBonus+=bonus;match.log.push("ワザ効果：コイントスでオモテ"+heads+"回。"+(coinUntilMore?"追加":"合計")+"ダメージ"+bonus+"。");if(coinUntilDamage)conditionalBonus+=Math.max(0,bonus-rawDamage);}
         const ownTypeEnergyBonus=attackEffect.match(/if this pok[eé]mon has at least ([0-9]+) extra \[([A-Z])\] energy attached, this attack does ([0-9]+) more damage/i);
         if(ownTypeEnergyBonus){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無色"})[ownTypeEnergyBonus[2]],count=(player.activeEnergy||[]).filter(x=>x===type).length;if(count>=Number(ownTypeEnergyBonus[1]))conditionalBonus+=Number(ownTypeEnergyBonus[3]);}
         const abilityBonus=attackEffect.match(/if your opponent's active pok[eé]mon has an ability, this attack does ([0-9]+) more damage/i);
@@ -1678,8 +1678,8 @@ function renderBattle() {
         const attackerType=activeCard?.element||"";
         const weaknessBonus=weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
-        const conditionEffect=attackEffect.match(/^(?:your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)\.?$/i);
-        if(conditionEffect&&!attackFailed){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(attackEffect)?player:opponent;const state=ensureConditions(target),kind=conditionEffect[1].toLowerCase();state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
+        const conditionEffect=attackEffect.match(/^(your opponent's active pok[eé]mon|this pok[eé]mon|your active pok[eé]mon) is now (poisoned|burned|asleep|paralyzed|confused)(?: and (poisoned|burned|asleep|paralyzed|confused))?\.?$/i);
+        if(conditionEffect&&!attackFailed){const target=/^(?:this pok[eé]mon|your active pok[eé]mon)/i.test(conditionEffect[1])?player:opponent;const state=ensureConditions(target);for(const kind of [conditionEffect[2],conditionEffect[3]].filter(Boolean).map(x=>x.toLowerCase())){state[kind]=true;if(["asleep","paralyzed","confused"].includes(kind)){state.asleep=kind==="asleep";state.paralyzed=kind==="paralyzed";state.confused=kind==="confused";}match.log.push(target.deckName+"："+cardLabel(target.active)+"は"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}}
         // ワザ使用後に自分のバトルポケモンを回復する効果。
         const healSelfAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+this[ ]+pok[eé]mon\.?$/i);
         if(healSelfAttack&&!attackFailed){
