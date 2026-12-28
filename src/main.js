@@ -782,21 +782,31 @@ function renderBattle() {
           }
           effectHandled=true;
         }
-        // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
-        const basicSearch=/^(?:put a random basic pok[eé]mon from your deck into your hand|search your deck for a basic pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?)[.]?$/i.test(effect);
+        // 実在カードの単純な山札サーチ効果。
+        const basicSearch=/^(?:put (?:a|1) random basic pok[eé]mon from your deck into your hand|search your deck for a basic pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?)\.?$/i.test(effect);
+        const lowHpBasics=effect.match(/^put 2 random basic pok[eé]mon with 50 hp or less from your deck into your hand\.?$/i);
+        const megaSearch=/^put a random mega evolution pok[eé]mon ex from your deck into your hand\.?$/i.test(effect);
+        const stadiumSearch=/^put a random stadium card from your deck into your hand\.?$/i.test(effect);
         const pokemonSearch=/^search your deck for a pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?[.]?$/i.test(effect);
-        if(basicSearch||pokemonSearch){
-          const candidates=player.deck.map((id,index)=>({id,index,card:allCards.find(item=>item.id===id)}))
-            .filter(item=>item.card?.category==="ポケモン"&&(!basicSearch||/たね|basic/i.test(String(item.card.stage||""))||String(item.card.stage||"").toLocaleLowerCase("ja")==="basic"));
-          if(candidates.length){
-            const chosen=candidates[Math.floor(Math.random()*candidates.length)];
-            player.deck.splice(chosen.index,1);
-            player.hand.push(chosen.id);
-            match.log.push("カード効果："+chosen.card.name+"を山札から手札に加えました。");
-          }else{
-            match.log.push("カード効果：条件に合うポケモンが山札にありませんでした。");
+        if(basicSearch||lowHpBasics||megaSearch||stadiumSearch||pokemonSearch){
+          const candidates=player.deck.map(id=>({id,card:allCards.find(item=>item.id===id)})).filter(item=>{
+            const c=item.card;
+            if(!c)return false;
+            if(stadiumSearch)return c.category==="スタジアム";
+            if(megaSearch)return c.category==="ポケモン"&&!!c.mega&&!!c.ex;
+            if(lowHpBasics)return c.category==="ポケモン"&&/たね|basic/i.test(String(c.stage||""))&&Number(c.hp||c.health||0)<=50;
+            if(basicSearch)return c.category==="ポケモン"&&/たね|basic/i.test(String(c.stage||""));
+            return c.category==="ポケモン";
+          });
+          const wanted=lowHpBasics?2:1;
+          let found=0;
+          for(let n=0;n<wanted&&candidates.length;n++){
+            const chosenIndex=Math.floor(Math.random()*candidates.length);
+            const chosen=candidates.splice(chosenIndex,1)[0];
+            const deckIndex=player.deck.indexOf(chosen.id);
+            if(deckIndex>=0){player.deck.splice(deckIndex,1);player.hand.push(chosen.id);found++;}
           }
-          // サーチ後は山札をシャッフルする。
+          match.log.push("カード効果：山札から"+found+"枚を手札に加えました。"+(found<wanted?"（条件に合うカードが不足）":""));
           for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
           effectHandled=true;
         }
