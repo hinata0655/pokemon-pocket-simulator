@@ -1594,6 +1594,59 @@ function renderBattle() {
           conditionalBonus+=bonus;
           match.log.push("コイントス："+count+"回中オモテ"+heads+"回。"+(coinEach[3]?"追加":"合計")+"ダメージ"+bonus+"。");
         }
+        // 追加のワザ効果（複数文の効果文にも個別に適用）。
+        if(!attackFailed){
+          // ワザの効果でカードを引く。
+          const drawMatches=[...attackEffect.matchAll(/draw (?:a card|([0-9]+) cards?)\.?/gi)];
+          for(const found of drawMatches){
+            const count=Math.max(1,Number(found[1]||1));
+            for(let n=0;n<count;n++)drawOne(player);
+          }
+          if(drawMatches.length)match.log.push("ワザ効果："+drawMatches.reduce((sum,m)=>sum+Number(m[1]||1),0)+"枚引きました。");
+          // 自分のバトルポケモンから指定またはランダムなエネルギーをトラッシュ。
+          const discardAll=/discard all energy from this pok[eé]mon/i.test(attackEffect);
+          const discardRandom=attackEffect.match(/discard a random energy from this pok[eé]mon/i);
+          const discardTyped=attackEffect.match(/discard ([0-9]+) \[([A-Z])\] energy from this pok[eé]mon/i);
+          const discardAny=attackEffect.match(/discard ([0-9]+) energy from this pok[eé]mon/i);
+          if(discardAll||discardRandom||discardTyped||discardAny){
+            let removed=[];
+            if(discardAll)removed=player.activeEnergy.splice(0);
+            else if(discardRandom&&player.activeEnergy.length){const at=Math.floor(Math.random()*player.activeEnergy.length);removed=player.activeEnergy.splice(at,1);}
+            else if(discardTyped){const energy=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼"})[discardTyped[2]];for(let n=0;n<Number(discardTyped[1]);n++){const at=player.activeEnergy.indexOf(energy);if(at<0)break;removed.push(...player.activeEnergy.splice(at,1));}}
+            else if(discardAny)removed=player.activeEnergy.splice(0,Math.min(Number(discardAny[1]),player.activeEnergy.length));
+            player.discard.push(...removed.map(type=>"エネルギー:"+type));
+            match.log.push("ワザ効果："+removed.length+"個のエネルギーをトラッシュしました。");
+          }
+          // コイントス成功時に相手のバトルポケモンへ状態異常。
+          const coinStatus=attackEffect.match(/flip a coin\. if heads, your opponent's active pok[eé]mon is now (poisoned|burned|asleep|paralyzed|confused)/i);
+          if(coinStatus){
+            const heads=Math.random()<0.5;
+            match.log.push("コイントス："+(heads?"オモテ":"ウラ")+"。");
+            if(heads){const kind=coinStatus[1].toLowerCase(),state=ensureConditions(opponent);state[kind]=true;match.log.push("ワザ効果：相手のバトルポケモンは"+({poisoned:"どく",burned:"やけど",asleep:"ねむり",paralyzed:"マヒ",confused:"こんらん"}[kind])+"になりました。");}
+          }
+          // 自分のバトルポケモンをベンチと入れ替える。
+          if(/switch this pok[eé]mon with 1 of your benched pok[eé]mon/i.test(attackEffect)&&(player.bench||[]).length){
+            const index=0;
+            const old={id:player.active,energy:player.activeEnergy||[],damage:player.activeDamage||0,stack:player.activeStack||[],conditions:player.activeConditions||emptyConditions()};
+            player.active=player.bench[index];
+            player.activeEnergy=(player.benchEnergy||[])[index]||[];
+            player.activeDamage=(player.benchDamage||[])[index]||0;
+            player.activeStack=(player.benchStacks||[])[index]||[];
+            player.activeConditions=emptyConditions();
+            player.bench[index]=old.id;
+            player.benchEnergy[index]=old.energy;
+            player.benchDamage[index]=old.damage;
+            player.benchStacks=player.benchStacks||player.bench.map(()=>[]);
+            player.benchStacks[index]=old.stack;
+            match.log.push("ワザ効果："+cardLabel(old.id)+"とベンチのポケモンを入れ替えました。");
+          }
+          // 自分への追加ダメージ。
+          const selfDamage=attackEffect.match(/this pok[eé]mon also does ([0-9]+) damage to itself/i);
+          if(selfDamage){const amountToSelf=Number(selfDamage[1]);player.activeDamage=(player.activeDamage||0)+amountToSelf;match.log.push("ワザ効果："+cardLabel(player.active)+"自身に"+amountToSelf+"ダメージ。");}
+          // 相手のバトルポケモンのエネルギーをランダムにトラッシュ。
+          const opponentDiscard=attackEffect.match(/discard a random energy from your opponent's active pok[eé]mon/i);
+          if(opponentDiscard&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);match.log.push("ワザ効果：相手のバトルポケモンの"+removed+"エネルギーをトラッシュしました。");}
+        }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
