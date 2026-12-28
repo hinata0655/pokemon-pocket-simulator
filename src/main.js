@@ -1186,6 +1186,19 @@ function renderBattle() {
           player.activeDamage=Math.max(0,(player.activeDamage||0)-healed);
           match.log.push("ワザ効果："+cardLabel(player.active)+"のダメージを"+healed+"回復しました。");
         }
+        // ワザ効果で自分のポケモン1匹または全員を回復する。
+        const healOneAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+1[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        const healEachAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+each[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        const healAllAttack=attackEffect.match(/^heal[ ]+([0-9]+)[ ]+damage[ ]+from[ ]+all[ ]+of[ ]+your[ ]+pok[eé]mon\.?$/i);
+        if(!attackFailed&&(healOneAttack||healEachAttack||healAllAttack)){
+          const healAmount=Number((healOneAttack||healEachAttack||healAllAttack)[1]);
+          const healTargets=[{label:"バトル場の"+cardLabel(player.active),get:()=>player.activeDamage||0,set:value=>{player.activeDamage=value;}}];
+          (player.bench||[]).forEach((id,index)=>healTargets.push({label:"ベンチの"+cardLabel(id),get:()=>player.benchDamage?.[index]||0,set:value=>{player.benchDamage=player.benchDamage||player.bench.map(()=>0);player.benchDamage[index]=value;}}));
+          const selected=healOneAttack?healTargets.filter(target=>target.get()>0).sort((a,b)=>b.get()-a.get()).slice(0,1):healTargets;
+          let totalHealed=0;
+          selected.forEach(target=>{const before=target.get(),after=Math.max(0,before-healAmount);target.set(after);totalHealed+=before-after;});
+          match.log.push("ワザ効果："+(healOneAttack?"自分のポケモン1匹": "自分のポケモン全員")+"のダメージを合計"+totalHealed+"回復しました。");
+        }
         // ワザ使用後に自分のバトルポケモンのエネルギーをすべてトラッシュする効果。
         if(/^discard[ ]+all[ ]+energy[ ]+from[ ]+this[ ]+pok[eé]mon\.?$/i.test(attackEffect)&&!attackFailed){
           const removed=player.activeEnergy.splice(0);
