@@ -1375,7 +1375,7 @@ function renderBattle() {
           if(hp>0&&owner.benchDamage[index]>=hp){
             const name=String(card?.name||"");
             const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/ex|ＥＸ/i.test(name)?2:1);
-            opponent.points+=prize;owner.knockedOutByAttackThisTurn=true;
+            opponent.points+=prize;
             owner.discard.push(...(owner.benchStacks?.[index]||[]),id,...(owner.benchEnergy?.[index]||[]).map(type=>"エネルギー:"+type));
             owner.bench.splice(index,1);owner.benchEnergy.splice(index,1);owner.benchDamage.splice(index,1);
             owner.benchStacks?.splice(index,1);owner.benchEvolvedThisTurn?.splice(index,1);
@@ -1554,7 +1554,6 @@ function renderBattle() {
           match.log.push("こんらんのコイントス："+(heads?"オモテ。ワザを使います。":"ウラ。ワザは失敗し、自分に20ダメージ。"));
           if(!heads){
             player.activeDamage=(player.activeDamage||0)+20;
-            if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedThisTurn=true;}
         player.ignoreWeaknessThisAttack=false;
         player.attackUsedThisTurn=true;
             const confusedCard=allCards.find(card=>card.id===player.active),confusedHp=Number(confusedCard?.health??confusedCard?.hp??0);
@@ -1588,6 +1587,14 @@ function renderBattle() {
           attackFailed=Math.random()>=0.5;
           match.log.push("ワザのコイントス："+(attackFailed?"ウラ。ワザは失敗しました。":"オモテ。ワザは成功しました。"));
         }
+        const coinTwoTailsEarly=/flip 2 coins\. if both of them are tails, this attack does nothing/i.test(attackEffect);
+        if(coinTwoTailsEarly){const heads=(Math.random()<0.5?1:0)+(Math.random()<0.5?1:0);if(heads===0)attackFailed=true;match.log.push("ワザ効果：2回のコイントスは"+heads+"回オモテ。"+(attackFailed?"ワザは失敗。":"ワザ成功。"));}
+        const lowHpFailEarly=/if this pok[eé]mon's remaining hp is 60 or less, this attack does nothing/i.test(attackEffect);
+        if(lowHpFailEarly){const hp=Number(activeCard?.health??activeCard?.hp??0);if(hp-(player.activeDamage||0)<=60)attackFailed=true;}
+        const discardOneEarly=/discard a card from your hand\. if you can't, this attack does nothing/i.test(attackEffect);
+        if(discardOneEarly){if(player.hand.length){const discarded=player.hand.splice(Math.floor(Math.random()*player.hand.length),1)[0];player.discard.push(discarded);match.log.push("ワザ効果：手札を1枚トラッシュしました。");}else attackFailed=true;}
+        const discardTwoEarly=/discard 2 cards from your hand\. if you can't discard 2 cards, this attack does nothing/i.test(attackEffect);
+        if(discardTwoEarly){if(player.hand.length>=2){for(let n=0;n<2;n++){const at=Math.floor(Math.random()*player.hand.length);player.discard.push(player.hand.splice(at,1)[0]);}}else attackFailed=true;}
         const opponentActive=allCards.find(card=>card.id===opponent.active);
         if(opponent.preventAttackDamageTurn===match.turn){attackFailed=true;match.log.push("相手の防御効果により、このワザのダメージと効果は防がれました。");}
         if(attackFailed)attackEffect="";
@@ -1629,7 +1636,7 @@ function renderBattle() {
           let heads=0;
           for(let i=0;i<count;i++)if(Math.random()<0.5)heads++;
           const bonus=heads*damagePerHead;
-          conditionalBonus+=bonus;
+          if(coinEach[3])conditionalBonus+=bonus;else forcedDamage=bonus;
           match.log.push("コイントス："+count+"回中オモテ"+heads+"回。"+(coinEach[3]?"追加":"合計")+"ダメージ"+bonus+"。");
         }
         // 追加のワザ効果（複数文の効果文にも個別に適用）。
@@ -1756,7 +1763,6 @@ function renderBattle() {
           if(opponentEnergyCoin){const heads=Math.random()<0.5;match.log.push("ワザ効果のコイントス："+(heads?"オモテ":"ウラ")+"。");if(heads&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}}
           if(/flip a coin until you get tails\. for each heads, discard a random energy from your opponent's active pok[eé]mon/i.test(attackEffect)){let heads=0;while(heads<30&&Math.random()<0.5)heads++;for(let n=0;n<heads&&opponent.activeEnergy?.length;n++){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}match.log.push("ワザ効果：コイントスのオモテ"+heads+"回分、相手のエネルギーをトラッシュしました。")}
 
-          if(/discard a card from your hand\. if you can't, this attack does nothing/i.test(attackEffect)){if(player.hand.length){const discarded=player.hand.splice(Math.floor(Math.random()*player.hand.length),1)[0];player.discard.push(discarded);match.log.push("ワザ効果：手札を1枚トラッシュしました。");}else{attackFailed=true;match.log.push("ワザ効果：手札がないためワザは失敗しました。");}}
           if(/shuffle your hand into your deck\. draw a card for each card in your opponent's hand/i.test(attackEffect)){const count=opponent.hand.length;player.deck.push(...player.hand);player.hand=[];for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}for(let i=0;i<count;i++)drawOne(player);match.log.push("ワザ効果：手札を山札に戻してシャッフルし、相手の手札枚数分引きました。");}
           // エネルギーゾーンからワザ効果でエネルギーをつける。
           const energySymbol=attackEffect.match(/take a \[([A-Z])\] energy from your energy zone and attach it to this pok[eé]mon/i);
@@ -1857,7 +1863,7 @@ function renderBattle() {
           const halving=/halve your opponent's active pok[eé]mon's remaining hp, rounded down/i.test(attackEffect);
           if(halving){const hp=Number(opponentActive?.health??opponentActive?.hp??0),remaining=Math.max(0,hp-(opponent.activeDamage||0));conditionalBonus=Math.max(0,Math.floor(remaining/2)-(rawDamage));}
           const energyPerHead=attackEffect.match(/flip a coin for each energy attached to this pok[eé]mon\. this attack does ([0-9]+) damage for each heads/i);
-          if(energyPerHead){let heads=0;for(let n=0;n<(player.activeEnergy||[]).length;n++)if(Math.random()<0.5)heads++;conditionalBonus+=Math.max(0,heads*Number(energyPerHead[1])-rawDamage);match.log.push("ワザ効果：エネルギーごとのコイントスでオモテ"+heads+"回。");}
+          if(energyPerHead){let heads=0;for(let n=0;n<(player.activeEnergy||[]).length;n++)if(Math.random()<0.5)heads++;forcedDamage=heads*Number(energyPerHead[1]);match.log.push("ワザ効果：エネルギーごとのコイントスでオモテ"+heads+"回。");}
           const twoHeads=attackEffect.match(/flip 2 coins\. if both of them are heads, this attack does ([0-9]+) more damage/i);
           if(twoHeads){const heads=(Math.random()<0.5?1:0)+(Math.random()<0.5?1:0);if(heads===2)conditionalBonus+=Number(twoHeads[1]);}
           const bothConfused=/both active pok[eé]mon are now confused/i.test(attackEffect);
@@ -1896,12 +1902,10 @@ function renderBattle() {
           const coinAttackLock=/during your opponent's next turn, if the defending pok[eé]mon tries to use an attack, your opponent flips a coin\. if tails, that attack doesn't happen/i.test(attackEffect);
           if(coinAttackLock)opponent.opponentAttackFailsTurn=match.turn+1;
           if(/during your opponent's next turn, the defending pok[eé]mon can't attack/i.test(attackEffect))opponent.cannotAttackTurn=match.turn+1;
-          const coinTwoTails=/flip 2 coins\. if both of them are tails, this attack does nothing/i.test(attackEffect);
-          if(coinTwoTails){const heads=(Math.random()<0.5?1:0)+(Math.random()<0.5?1:0);if(heads===0)attackFailed=true;match.log.push("ワザ効果：2回のコイントスは"+heads+"回オモテ。"+(attackFailed?"ワザは失敗。":"ワザ成功。"));}
           const coinPerOwn=/flip a coin for each pok[eé]mon you have in play\. this attack does ([0-9]+) damage for each heads/i.test(attackEffect);
-          if(coinPerOwn){let heads=0;for(let n=0;n<1+(player.bench||[]).length;n++)if(Math.random()<0.5)heads++;conditionalBonus+=Math.max(0,heads*Number(coinPerOwn[1])-rawDamage);}
+          if(coinPerOwn){let heads=0;for(let n=0;n<1+(player.bench||[]).length;n++)if(Math.random()<0.5)heads++;forcedDamage=heads*Number(coinPerOwn[1]);}
           const coinPerMetal=/flip a coin for each \[M\] energy attached to this pok[eé]mon\. this attack does ([0-9]+) damage for each heads/i.test(attackEffect);
-          if(coinPerMetal){let heads=0;for(const e of player.activeEnergy||[])if(e==="鋼"&&Math.random()<0.5)heads++;conditionalBonus+=Math.max(0,heads*Number(coinPerMetal[1])-rawDamage);}
+          if(coinPerMetal){let heads=0;for(const e of player.activeEnergy||[])if(e==="鋼"&&Math.random()<0.5)heads++;forcedDamage=heads*Number(coinPerMetal[1]);}
           const distinctEnergy=/this attack does ([0-9]+) more damage for each type of energy attached to this pok[eé]mon/i.test(attackEffect);
           if(distinctEnergy)conditionalBonus+=Number(distinctEnergy[1])*new Set(player.activeEnergy||[]).size;
           const opponentAbilities=/this attack does ([0-9]+) more damage for each of your opponent's pok[eé]mon in play that has an ability/i.test(attackEffect);
@@ -1910,8 +1914,6 @@ function renderBattle() {
           if(toolScale){const count=(player.activeTools||[]).length+(player.benchTools||[]).reduce((n,x)=>n+x.length,0);conditionalBonus+=Number(toolScale[1])*count;}
           const damageLessSelf=/this attack's damage is reduced by the amount of damage this pok[eé]mon has on it/i.test(attackEffect);
           if(damageLessSelf)conditionalBonus-=Math.min(rawDamage,Number(player.activeDamage)||0);
-          const lowHpFail=/if this pok[eé]mon's remaining hp is 60 or less, this attack does nothing/i.test(attackEffect);
-          if(lowHpFail){const hp=Number(activeCard?.health??activeCard?.hp??0);if(hp-(player.activeDamage||0)<=60)attackFailed=true;}
           const coinStatusChoice=/choose either poisoned or confused\. your opponent's active pok[eé]mon is now affected by that special condition/i.test(attackEffect);
           if(coinStatusChoice){const key=Math.random()<0.5?"poisoned":"confused";ensureConditions(opponent)[key]=true;match.log.push("ワザ効果：相手に"+(key==="poisoned"?"どく":"こんらん")+"を与えました。");}
           const randomEnergyBoth=/discard a random energy from both active pok[eé]mon/i.test(attackEffect);
@@ -1924,8 +1926,6 @@ function renderBattle() {
           if(attachEnergySleep)opponent.asleepIfAttachActiveTurn=match.turn+1;
           const delayedDamage=attackEffect.match(/at the end of your opponent's next turn, do ([0-9]+) damage to the defending pok[eé]mon/i);
           if(delayedDamage)opponent.delayedAttackDamage={turn:match.turn+1,amount:Number(delayedDamage[1])};
-          const discardTwoHand=/discard 2 cards from your hand\. if you can't discard 2 cards, this attack does nothing/i.test(attackEffect);
-          if(discardTwoHand){if(player.hand.length<2)attackFailed=true;else for(let n=0;n<2;n++){const at=Math.floor(Math.random()*player.hand.length);player.discard.push(player.hand.splice(at,1)[0]);}}
           const opponentToolDiscard=/discard a random pok[eé]mon tool card from your opponent's hand/i.test(attackEffect);
           if(opponentToolDiscard){const candidates=opponent.hand.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.category==="ポケモンのどうぐ");if(candidates.length){const x=candidates[Math.floor(Math.random()*candidates.length)];opponent.hand.splice(x.index,1);opponent.discard.push(x.id);}}
           const opponentTrainerLock=/during your opponent's next turn, they can't play any trainer cards from their hand/i.test(attackEffect);
@@ -1933,7 +1933,7 @@ function renderBattle() {
           const noAttackFromTurn=/if this is the first time this pok[eé]mon has used an attack after coming into play, during your opponent's next turn, they can't use any trainer cards from their hand/i.test(attackEffect);
           if(noAttackFromTurn&&!player.attackUsedThisTurn)opponent.cannotPlayTrainerTurn=match.turn+1;
           const opponentEnergyDamage=attackEffect.match(/this attack does ([0-9]+) damage for each energy attached to your opponent's active pok[eé]mon/i);
-          if(opponentEnergyDamage)conditionalBonus+=Number(opponentEnergyDamage[1])*(opponent.activeEnergy||[]).length;
+          if(opponentEnergyDamage)forcedDamage=Number(opponentEnergyDamage[1])*(opponent.activeEnergy||[]).length;
           const opponentRetreatEnergyBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each energy in your opponent's active pok[eé]mon's retreat cost/i);
           if(opponentRetreatEnergyBonus)conditionalBonus+=Number(opponentRetreatEnergyBonus[1])*Number(opponentActive?.retreat??0);
         }
