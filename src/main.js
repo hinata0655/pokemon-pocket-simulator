@@ -741,37 +741,45 @@ function renderBattle() {
           }
           effectHandled=true;
         }
-        // トラッシュからカードを手札／山札へ戻す単純な回収効果。
-        const recoverDiscard=effect.match(/^(?:put|return|take) (a|an|one|1|a random|one random) (pokemon|basic pokemon|trainer card|item card|supporter card|stadium card|card) from your discard pile into your (hand|deck)\.?$/i);
-        const recoverAllDiscard=effect.match(/^(?:put|return) (all|all of your) (pokemon|trainer cards|item cards|supporter cards|stadium cards|cards) from your discard pile into your (hand|deck)\.?$/i);
-        if(recoverDiscard||recoverAllDiscard){
-          const spec=recoverDiscard||recoverAllDiscard;
-          const all=!!recoverAllDiscard;
-          const kind=spec[2].toLowerCase();
-          const destination=spec[3].toLowerCase();
-          const matches=id=>{
-            const card=allCards.find(item=>item.id===id);
-            if(!card)return kind==="card"||kind==="cards";
-            if(kind.includes("pokemon"))return card.category==="ポケモン"&&(!kind.includes("basic")||/たね|basic/i.test(String(card.stage||"")));
-            if(kind.includes("trainer")||kind.includes("item")||kind.includes("supporter")||kind.includes("stadium")){
-              if(kind.includes("item"))return card.category==="グッズ";
-              if(kind.includes("supporter"))return card.category==="サポート";
-              if(kind.includes("stadium"))return card.category==="スタジアム";
-              return ["グッズ","サポート","スタジアム"].includes(card.category);
-            }
-            return true;
-          };
-          const candidates=player.discard.map((id,index)=>({id,index})).filter(item=>matches(item.id)&&!String(item.id).startsWith("エネルギー:"));
-          const chosen=all?candidates:(candidates.length?[candidates[Math.floor(Math.random()*candidates.length)]]:[]);
-          const indexes=chosen.map(item=>item.index).sort((a,b)=>b-a);
-          const recovered=[];
-          for(const index of indexes)recovered.push(player.discard.splice(index,1)[0]);
-          if(destination==="hand")player.hand.push(...recovered);
-          else{
-            player.deck.push(...recovered);
-            for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}
+        // 実在カードのトラッシュ関連効果だけを個別に処理する。
+        const randomBasicRecovery=/^put 1 random basic pok[eé]mon from your discard pile into your hand\.?$/i.test(effect);
+        const randomWaterRecovery=/^put a random basic \[ w \] pok[eé]mon from your discard pile into your hand\.?$/i.test(effect);
+        const opponentItemRecovery=/^put a random item card, except any team rocket's thieving machine, from your opponent's discard pile into your hand\.?$/i.test(effect);
+        const fisherRecovery=effect.match(/^flip 3 coins\. for each heads, a \[ w \] pok[eé]mon is chosen at random from your discard pile and put into your hand\.?$/i);
+        const pokemonFlute=/^put a basic pok[eé]mon from your opponent's discard pile onto their bench\.?$/i.test(effect);
+        if(randomBasicRecovery||randomWaterRecovery||opponentItemRecovery||fisherRecovery){
+          const source=opponentItemRecovery?match.players[1-playerIndex]:player;
+          const candidates=source.discard.map((id,index)=>({id,index,card:allCards.find(item=>item.id===id)})).filter(item=>{
+            if(!item.card)return false;
+            if(opponentItemRecovery)return item.card.category==="グッズ"&&!/team rocket's thieving machine/i.test(String(item.card.name||""));
+            if(randomBasicRecovery)return item.card.category==="ポケモン"&&/たね|basic/i.test(String(item.card.stage||""));
+            if(randomWaterRecovery)return item.card.category==="ポケモン"&&item.card.element==="水"&&/たね|basic/i.test(String(item.card.stage||""));
+            return item.card.category==="ポケモン"&&item.card.element==="水";
+          });
+          const count=fisherRecovery?Array.from({length:3},()=>Math.random()<0.5?1:0).reduce((x,y)=>x+y,0):1;
+          let recovered=0;
+          for(let n=0;n<count&&candidates.length;n++){
+            const pick=Math.floor(Math.random()*candidates.length);
+            const chosen=candidates.splice(pick,1)[0];
+            source.discard.splice(source.discard.indexOf(chosen.id),1);
+            player.hand.push(chosen.id);
+            recovered++;
           }
-          match.log.push("カード効果：トラッシュから"+recovered.length+"枚を"+(destination==="hand"?"手札":"山札")+"に戻しました。"+(recovered.length?"":"条件に合うカードはありませんでした。"));
+          match.log.push("カード効果：トラッシュから"+recovered+"枚を手札に加えました。");
+          effectHandled=true;
+        }else if(pokemonFlute){
+          const target=match.players[1-playerIndex];
+          const candidates=target.discard.map(id=>({id,card:allCards.find(item=>item.id===id)})).filter(item=>item.card?.category==="ポケモン"&&/たね|basic/i.test(String(item.card.stage||"")));
+          if(target.bench.length<3&&candidates.length){
+            const chosen=candidates[Math.floor(Math.random()*candidates.length)];
+            target.discard.splice(target.discard.indexOf(chosen.id),1);
+            target.bench.push(chosen.id);
+            target.benchEnergy.push([]);target.benchDamage.push(0);target.benchStacks.push([]);
+            target.benchEvolvedThisTurn.push(false);target.benchPlayedThisTurn.push(false);target.benchAbilityUsedThisTurn.push(false);
+            match.log.push("カード効果：相手のトラッシュから"+chosen.card.name+"を相手のベンチに出しました。");
+          }else{
+            match.log.push("カード効果：相手のベンチに空きがないか、対象のたねポケモンがありませんでした。");
+          }
           effectHandled=true;
         }
         // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
