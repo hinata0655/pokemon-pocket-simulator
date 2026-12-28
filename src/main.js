@@ -1553,6 +1553,7 @@ function renderBattle() {
           match.log.push("ワザのコイントス："+(attackFailed?"ウラ。ワザは失敗しました。":"オモテ。ワザは成功しました。"));
         }
         const opponentActive=allCards.find(card=>card.id===opponent.active);
+        if(opponent.preventAttackDamageTurn===match.turn){attackFailed=true;match.log.push("相手の防御効果により、このワザのダメージと効果は防がれました。");}
         const isExCard=c=>!!(c?.ex||c?.mega||/(?:\bex\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
         const evaluateAttackCondition=raw=>{
           const condition=String(raw||"").trim().replace(/[.]$/,"").toLowerCase();
