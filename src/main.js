@@ -508,7 +508,7 @@ function renderBattle() {
         bench.push(hand.splice(nextIndex,1)[0]);
       }
       const energyTypes=Array.isArray(deck.energyTypes)?deck.energyTypes.filter(type=>["草","炎","水","雷","超","闘","悪","鋼"].includes(type)):[];
-      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),benchAbilityUsedThisTurn:bench.map(()=>false),activePlayedThisTurn:false,supporterUsedThisTurn:false,evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],activeAbilityUsedThisTurn:false,activeConditions:{poisoned:false,burned:false,asleep:false,paralyzed:false,confused:false},cannotAttackTurn:null,cannotRetreatTurn:null,preventAttackDamageTurn:null,damageReductionTurn:null,damageReduction:0,damageOutputReductionTurn:null,damageOutputReduction:0,benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
+      return {deckId:deck.id,deckName:deck.name,deck:cards,hand,active,bench,activeStack:[],benchStacks:bench.map(()=>[]),benchEvolvedThisTurn:bench.map(()=>false),benchPlayedThisTurn:bench.map(()=>false),benchAbilityUsedThisTurn:bench.map(()=>false),activePlayedThisTurn:false,supporterUsedThisTurn:false,evolvedThisTurn:false,turnsTaken:0,discard:[],points:0,mulligans,energyTypes,energyZone:{available:null,next:energyTypes.length?energyTypes[Math.floor(Math.random()*energyTypes.length)]:null},attachedThisTurn:false,attackUsedThisTurn:false,retreatUsedThisTurn:false,activeDamage:0,activeEnergy:[],activeAbilityUsedThisTurn:false,activeConditions:{poisoned:false,burned:false,asleep:false,paralyzed:false,confused:false},cannotAttackTurn:null,cannotRetreatTurn:null,preventAttackDamageTurn:null,damageReductionTurn:null,damageReduction:0,damageOutputReductionTurn:null,damageOutputReduction:0,cannotPlayItemTurn:null,cannotPlaySupporterTurn:null,cannotAttachActiveEnergyTurn:null,opponentAttackFailsTurn:null,attackCostIncreaseTurn:null,attackCostIncrease:0,retaliationTurn:null,retaliationDamage:0,activeMovedFromBenchTurn:null,sweetsRelayUses:0,sweetsRelayUsedLastTurn:false,knockedOutByAttackLastTurn:false,benchEnergy:bench.map(()=>[]),benchDamage:bench.map(()=>0)};
     };
     const firstPlayer=Math.random()<0.5?0:1;
     const match={id:"match-"+Date.now(),mode:"CPU-vs-CPU",status:"running",turn:1,currentPlayer:firstPlayer,firstPlayer,secondPlayer:1-firstPlayer,players:[makePlayer(da),makePlayer(db)],log:[],createdAt:new Date().toISOString()};
@@ -1521,7 +1521,8 @@ function renderBattle() {
           match.log.push("こんらんのコイントス："+(heads?"オモテ。ワザを使います。":"ウラ。ワザは失敗し、自分に20ダメージ。"));
           if(!heads){
             player.activeDamage=(player.activeDamage||0)+20;
-            player.attackUsedThisTurn=true;
+            if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedLastTurn=true;}
+        player.attackUsedThisTurn=true;
             const confusedCard=allCards.find(card=>card.id===player.active),confusedHp=Number(confusedCard?.health??confusedCard?.hp??0);
             if(confusedHp>0&&player.activeDamage>=confusedHp){
               const confusedName=String(confusedCard?.name||"");
@@ -1729,6 +1730,41 @@ function renderBattle() {
           if(randomTargetDamage&&opponent.bench.length)applyDamageToOpponentBench(playerIndex,Number(randomTargetDamage[1]),"one",attack.name);
           // 両者の場からランダムにエネルギーをトラッシュ。
           if(/discard a random energy from among the energy attached to all pok[eé]mon \(both yours and your opponent's\)/i.test(attackEffect)){const candidates=[];for(const [side,p] of [[0,player],[1,opponent]]){(p.activeEnergy||[]).forEach((type,index)=>candidates.push({p,side,zone:"active",index,type}));(p.benchEnergy||[]).forEach((arr,bi)=>arr.forEach((type,index)=>candidates.push({p,side,zone:"bench",bi,index,type})));}if(candidates.length){const x=candidates[Math.floor(Math.random()*candidates.length)];if(x.zone==="active")x.p.activeEnergy.splice(x.index,1);else x.p.benchEnergy[x.bi].splice(x.index,1);x.p.discard.push("エネルギー:"+x.type);match.log.push("ワザ効果：場のエネルギーを1個トラッシュしました。");}}
+        }
+        // 条件付き攻撃の追加パターン。
+        const abilityConditionBonus=attackEffect.match(/if your opponent's active pok[eé]mon has an ability, this attack does ([0-9]+) more damage/i);
+        if(abilityConditionBonus&&opponentActive?.abilities?.some(a=>a?.name||a?.effect))conditionalBonus+=Number(abilityConditionBonus[1]);
+        const poisonedBonus=attackEffect.match(/if your opponent's active pok[eé]mon is poisoned, this attack does ([0-9]+) more damage/i);
+        if(poisonedBonus&&ensureConditions(opponent).poisoned)conditionalBonus+=Number(poisonedBonus[1]);
+        const supporterBonus=attackEffect.match(/if you played a supporter card from your hand during this turn, this attack does ([0-9]+) more damage/i);
+        if(supporterBonus&&player.supporterUsedThisTurn)conditionalBonus+=Number(supporterBonus[1]);
+        const lastRelayBonus=attackEffect.match(/if 1 of your pok[eé]mon used sweets relay during your last turn, this attack does ([0-9]+) more damage/i);
+        if(lastRelayBonus&&player.sweetsRelayUsedLastTurn)conditionalBonus+=Number(lastRelayBonus[1]);
+        const relayCountBonus=attackEffect.match(/this attack does ([0-9]+) damage for each time your pok[eé]mon used sweets relay during this game/i);
+        if(relayCountBonus)conditionalBonus+=Number(relayCountBonus[1])*(player.sweetsRelayUses||0);
+        const priorKoBonus=attackEffect.match(/if any of your (?:\[D\] )?pok[eé]mon were knocked out by damage from an attack during your opponent's last turn, this attack does ([0-9]+) more damage/i);
+        if(priorKoBonus&&player.knockedOutByAttackLastTurn)conditionalBonus+=Number(priorKoBonus[1]);
+        const movedBonus=attackEffect.match(/if this pok[eé]mon moved from your bench to the active spot this turn, this attack does ([0-9]+) more damage/i);
+        if(movedBonus&&player.activeMovedFromBenchTurn===match.turn)conditionalBonus+=Number(movedBonus[1]);
+        const coinEnergyAttach=attackEffect.match(/flip ([1-4]) coins?\. take an amount of \[([A-Z])\] energy from your energy zone equal to the number of heads and attach it to your benched/i);
+        if(coinEnergyAttach&&player.energyZone?.available!==null&&player.energyZone?.available!==undefined){let heads=0;for(let n=0;n<Number(coinEnergyAttach[1]);n++)if(Math.random()<0.5)heads++;const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"})[coinEnergyAttach[2]];let count=0;for(let n=0;n<heads&&player.energyZone.available===type&&player.bench.length;n++){const targetIndex=n%player.bench.length;player.benchEnergy[targetIndex].push(type);count++;}if(count){player.energyZone.available=null;match.log.push("ワザ効果：コイントスのオモテ"+heads+"回分、ベンチにエネルギーを"+count+"個つけました。");}}
+        const nextLock=/during your opponent's next turn, they can't play any item cards from their hand/i.test(attackEffect);
+        if(nextLock)opponent.cannotPlayItemTurn=match.turn+1;
+        if(/your opponent can't use any supporter cards from their hand during their next turn/i.test(attackEffect))opponent.cannotPlaySupporterTurn=match.turn+1;
+        if(/during your opponent's next turn, they can't take any energy from their energy zone to attach to their active pok[eé]mon/i.test(attackEffect))opponent.cannotAttachActiveEnergyTurn=match.turn+1;
+        const attackLockCoin=attackEffect.match(/flip a coin\. if heads, the defending pok[eé]mon can't attack during your opponent's next turn/i);
+        if(attackLockCoin&&Math.random()<0.5)opponent.opponentAttackFailsTurn=match.turn+1;
+        const retaliation=attackEffect.match(/during your opponent's next turn, if this pok[eé]mon is damaged by an attack, do ([0-9]+) damage to the attacking pok[eé]mon/i);
+        if(retaliation){player.retaliationTurn=match.turn+1;player.retaliationDamage=Number(retaliation[1]);}
+        const coinRetreatLock=attackEffect.match(/flip a coin\. if heads, during your opponent's next turn, prevent all damage from[—-]and effects of[—-]attacks done to this pok[eé]mon/i);
+        if(coinRetreatLock&&Math.random()<0.5)player.preventAttackDamageTurn=match.turn+1;
+        if(/during your next turn, this pok[eé]mon can't use sacred sword/i.test(attackEffect))player.cannotUseSacredSwordTurn=match.turn+2;
+        const attackCostLock=attackEffect.match(/during your opponent's next turn, attacks used by the defending pok[eé]mon cost ([0-9]+) \[C\] more/i);
+        if(attackCostLock){opponent.attackCostIncreaseTurn=match.turn+1;opponent.attackCostIncrease=Number(attackCostLock[1]);}
+        // 相手のワザをコピーする効果。CPUは相手の使用可能なワザから最も高い基礎ダメージを選ぶ。
+        if(/choose 1 of your opponent's active pok[eé]mon's attacks and use it as this attack/i.test(attackEffect)){
+          const copied=(opponentActive?.attacks||[]).slice().sort((a,b)=>Number.parseInt(String(b.damage||"").match(/\d+/)?.[0]||"0",10)-Number.parseInt(String(a.damage||"").match(/\d+/)?.[0]||"0",10))[0];
+          if(copied){conditionalBonus+=Math.max(0,Number.parseInt(String(copied.damage||"").match(/\d+/)?.[0]||"0",10)-rawDamage);match.log.push("ワザ効果：相手の「"+copied.name+"」をコピーしました（基礎ダメージを参照）。");}
         }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
