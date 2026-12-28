@@ -528,6 +528,10 @@ function renderBattle() {
       if(hp>0&&player.activeDamage>=hp){const winner=1-playerIndex,name=String(active?.name||""),mega=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name),prize=mega?3:(/\bex\b|ＥＸ/i.test(name)?2:1);match.players[winner].points+=prize;player.discard.push(...(player.activeStack||[]),player.active,...(player.activeEnergy||[]).map(type=>"エネルギー:"+type));player.activeStack=[];player.activeEnergy=[];player.activeDamage=0;player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(active.id)+"が状態異常できぜつ。CPU "+(winner+1)+"が"+prize+"ポイント獲得しました。");if(player.bench.length){player.active=player.bench.shift();player.activeEnergy=(player.benchEnergy||[]).shift()||[];player.activeDamage=(player.benchDamage||[]).shift()||0;player.activeStack=(player.benchStacks||[]).shift()||[];player.evolvedThisTurn=(player.benchEvolvedThisTurn||[]).shift()||false;player.activePlayedThisTurn=(player.benchPlayedThisTurn||[]).shift()||false;player.activeAbilityUsedThisTurn=(player.benchAbilityUsedThisTurn||[]).shift()||false;player.activeAbilityUsedThisTurn=(player.benchAbilityUsedThisTurn||[]).shift()||false;player.benchEvolvedThisTurn=player.benchEvolvedThisTurn||[];player.benchPlayedThisTurn=player.benchPlayedThisTurn||[];player.activeConditions=emptyConditions();match.log.push(player.deckName+"："+cardLabel(player.active)+"をバトル場に出しました。");}else{match.status="finished";match.winner=winner;match.log.push("ベンチポケモンがいないため、CPU "+(winner+1)+"の勝利です。");}if(match.players[winner].points>=3){match.status="finished";match.winner=winner;match.log.push("3ポイントに到達したため、CPU "+(winner+1)+"の勝利です。");}return;}
       if(state.asleep){if(Math.random()<0.5){state.asleep=false;match.log.push(player.deckName+"："+cardLabel(player.active)+"はねむりから回復しました（オモテ）。");}else{match.log.push(player.deckName+"："+cardLabel(player.active)+"はまだねむっています（ウラ）。");}}
       if(state.paralyzed){state.paralyzed=false;match.log.push(player.deckName+"："+cardLabel(player.active)+"のマヒが回復しました。");}
+      const opponent=match.players[1-playerIndex];
+      if(opponent){opponent.knockedOutByAttackLastTurn=!!opponent.knockedOutByAttackThisTurn;opponent.knockedOutByAttackThisTurn=false;}
+      player.sweetsRelayUsedLastTurn=!!player.sweetsRelayUsedThisTurn;
+      player.sweetsRelayUsedThisTurn=false;
     };
     const beginEnergyTurn=(player,playerIndex)=>{
       player.turnsTaken=(player.turnsTaken||0)+1;
@@ -1253,7 +1257,7 @@ function renderBattle() {
         }
         // ワザの効果によるバトル場とベンチの入れ替え。ダメージ・きぜつ処理の後に適用する。
         const switchAttackOwn=/^(?:switch|switch your) your active pok[eé]mon with 1 of your benched pok[eé]mon\.?$/i.test(attackEffect);
-        const switchAttackOpponent=/^(?:switch|switch your) your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon\.?$/i.test(attackEffect);
+        const switchAttackOpponent=/^(?:switch|switch your) your opponent's active pok[eé]mon with 1 of their benched pok[eé]mon\.?$|^switch out your opponent's active pok[eé]mon to the bench\.?\s*(?:\(your opponent chooses the new active pok[eé]mon\)\.)?$/i.test(attackEffect);
         if(!attackFailed&&(switchAttackOwn||switchAttackOpponent)&&match.status!=="finished"){
           const target=switchAttackOpponent?opponent:player;
           if(target?.bench?.length){
@@ -1357,6 +1361,30 @@ function renderBattle() {
         }
         if(owner.points>=3){match.status="finished";match.winner=ownerIndex;match.log.push("3ポイントに到達したため、CPU "+(ownerIndex+1)+"の勝利です。");}
         if(knocked)match.log.push("ワザ「"+sourceName+"」のベンチきぜつ："+knocked+"匹。");
+        return knocked;
+      };
+      const applyDamageToOwnBench=(ownerIndex,amount,sourceName)=>{
+        const owner=match.players[ownerIndex],opponent=match.players[1-ownerIndex];
+        if(!owner||!opponent||amount<=0||!owner.bench?.length)return 0;
+        let knocked=0;
+        for(let index=owner.bench.length-1;index>=0;index--){
+          const id=owner.bench[index],card=allCards.find(item=>item.id===id);
+          owner.benchDamage[index]=(owner.benchDamage[index]||0)+amount;
+          match.log.push("ワザ効果："+cardLabel(id)+"（自分のベンチ）に"+amount+"ダメージ。");
+          const hp=Number(card?.health??card?.hp??0);
+          if(hp>0&&owner.benchDamage[index]>=hp){
+            const name=String(card?.name||"");
+            const prize=/(?:mega|メガ).*ex|メガ.*ＥＸ/i.test(name)?3:(/ex|ＥＸ/i.test(name)?2:1);
+            opponent.points+=prize;owner.knockedOutByAttackThisTurn=true;
+            owner.discard.push(...(owner.benchStacks?.[index]||[]),id,...(owner.benchEnergy?.[index]||[]).map(type=>"エネルギー:"+type));
+            owner.bench.splice(index,1);owner.benchEnergy.splice(index,1);owner.benchDamage.splice(index,1);
+            owner.benchStacks?.splice(index,1);owner.benchEvolvedThisTurn?.splice(index,1);
+            owner.benchPlayedThisTurn?.splice(index,1);owner.benchAbilityUsedThisTurn?.splice(index,1);
+            knocked++;match.log.push(owner.deckName+"："+cardLabel(id)+"がベンチでワザ効果によりきぜつ。CPU "+(1-ownerIndex+1)+"が"+prize+"ポイント獲得。");
+          }
+        }
+        if(opponent.points>=3){match.status="finished";match.winner=1-ownerIndex;match.log.push("3ポイントに到達したため、CPU "+(1-ownerIndex+1)+"の勝利です。");}
+        if(knocked)match.log.push("ワザ「"+sourceName+"」による自分のベンチきぜつ："+knocked+"匹。");
         return knocked;
       };
       const applyAbilityDamageToDamagedOpponent=(ownerIndex,amount,abilityName)=>{
@@ -1551,7 +1579,8 @@ function renderBattle() {
         const rawDamage=Math.max(0,Number.parseInt(String(attack.damage||"").match(/\d+/)?.[0]||"0",10));
         // ワザ効果にある条件付き追加ダメージ・コイントスを評価する。
         let conditionalBonus=0;
-        const attackEffect=String(attack.effect||"").trim().replace(/[’‘]/g,"'");
+        let forcedDamage=null;
+        let attackEffect=String(attack.effect||"").trim().replace(/[’‘]/g,"'");
         // コイントスで「ウラならワザを使わない」効果。
         let attackFailed=false;
         const coinNothing=attackEffect.match(/^flip a coin\.?[ ]+if tails,[ ]+this attack does nothing\.?$/i);
@@ -1561,6 +1590,7 @@ function renderBattle() {
         }
         const opponentActive=allCards.find(card=>card.id===opponent.active);
         if(opponent.preventAttackDamageTurn===match.turn){attackFailed=true;match.log.push("相手の防御効果により、このワザのダメージと効果は防がれました。");}
+        if(attackFailed)attackEffect="";
         const isExCard=c=>!!(c?.ex||c?.mega||/(?:\bex\b|ＥＸ|メガ)/i.test(String(c?.name||"")));
         const evaluateAttackCondition=raw=>{
           const condition=String(raw||"").trim().replace(/[.]$/,"").toLowerCase();
@@ -1667,6 +1697,13 @@ function renderBattle() {
         // 追加ダメージ条件の汎用パターン。
         const energyBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each energy attached to your opponent's active pok[eé]mon/i);
         if(energyBonus){const bonus=Number(energyBonus[1])*(opponent.activeEnergy||[]).length;conditionalBonus+=bonus;match.log.push("ワザ効果：相手のバトルポケモンのエネルギー数に応じて追加ダメージ"+bonus+"。");}
+        const puppyPile=attackEffect.match(/reveal all of your pok[eé]mon in play and in your hand that have the puppy pile attack, and this attack does ([0-9]+) damage for each pok[eé]mon you revealed/i);
+        if(puppyPile){
+          const hasPuppyPile=id=>(allCards.find(c=>c.id===id)?.attacks||[]).some(a=>/puppy pile/i.test(a.name||""));
+          const revealed=[player.active,...(player.bench||[]),...(player.hand||[])].filter(hasPuppyPile);
+          conditionalBonus+=Number(puppyPile[1])*revealed.length;
+          match.log.push("ワザ効果：Puppy Pileを持つポケモンを"+revealed.length+"匹公開。追加ダメージ"+(Number(puppyPile[1])*revealed.length)+"。");
+        }
         const opponentBenchBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each of your opponent's benched pok[eé]mon/i);
         if(opponentBenchBonus){const bonus=Number(opponentBenchBonus[1])*(opponent.bench||[]).length;conditionalBonus+=bonus;match.log.push("ワザ効果：相手のベンチ数に応じて追加ダメージ"+bonus+"。");}
         const bothBenchBonus=attackEffect.match(/this attack does ([0-9]+) more damage for each benched pok[eé]mon \(both yours and your opponent's\)/i);
@@ -1675,7 +1712,7 @@ function renderBattle() {
         if(ownDamageBonus){const bonus=Number(player.activeDamage)||0;conditionalBonus+=bonus;match.log.push("ワザ効果：このポケモンが受けているダメージ分を追加。");}
         const coinUntilMore=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) more damage for each heads/i);
         const coinUntilDamage=attackEffect.match(/flip a coin until you get tails\. this attack does ([0-9]+) damage for each heads/i);
-        if(coinUntilMore||coinUntilDamage){const per=Number((coinUntilMore||coinUntilDamage)[1]);let heads=0;while(heads<30&&Math.random()<0.5)heads++;const bonus=heads*per;if(coinUntilMore)conditionalBonus+=bonus;match.log.push("ワザ効果：コイントスでオモテ"+heads+"回。"+(coinUntilMore?"追加":"合計")+"ダメージ"+bonus+"。");if(coinUntilDamage)conditionalBonus+=Math.max(0,bonus-rawDamage);}
+        if(coinUntilMore||coinUntilDamage){const per=Number((coinUntilMore||coinUntilDamage)[1]);let heads=0;while(heads<30&&Math.random()<0.5)heads++;const bonus=heads*per;if(coinUntilMore)conditionalBonus+=bonus;match.log.push("ワザ効果：コイントスでオモテ"+heads+"回。"+(coinUntilMore?"追加":"合計")+"ダメージ"+bonus+"。");if(coinUntilDamage)forcedDamage=bonus;}
         const ownTypeEnergyBonus=attackEffect.match(/if this pok[eé]mon has at least ([0-9]+) extra \[([A-Z])\] energy attached, this attack does ([0-9]+) more damage/i);
         if(ownTypeEnergyBonus){const type=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無色"})[ownTypeEnergyBonus[2]],count=(player.activeEnergy||[]).filter(x=>x===type).length;if(count>=Number(ownTypeEnergyBonus[1]))conditionalBonus+=Number(ownTypeEnergyBonus[3]);}
         const abilityBonus=attackEffect.match(/if your opponent's active pok[eé]mon has an ability, this attack does ([0-9]+) more damage/i);
@@ -1904,7 +1941,7 @@ function renderBattle() {
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
         const weaknessBonus=!player.ignoreWeaknessThisAttack&&opponent.noWeaknessTurn!==match.turn&&weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
-        let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
+        let amount=attackFailed?0:(forcedDamage===null?rawDamage:forcedDamage)+conditionalBonus+weaknessBonus;
         if(opponent.preventAttackDamageTurn===match.turn){amount=0;match.log.push("ワザ効果：相手の防御効果によりダメージとワザの効果を防ぎました。");}
         else if(opponent.damageReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(opponent.damageReduction)||0);amount-=reduced;match.log.push("ワザ効果：受けるダメージを"+reduced+"軽減しました。");}
         if(player.damageOutputReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(player.damageOutputReduction)||0);amount-=reduced;match.log.push("ワザ効果：このポケモンのワザのダメージを"+reduced+"軽減しました。");}
@@ -1951,6 +1988,8 @@ function renderBattle() {
           applyDamageToOpponentBench(playerIndex,extra,"one",attack.name);
           match.log.push("ワザ効果：相手のバトル場とベンチ1匹にそれぞれ"+extra+"ダメージ。");
         }
+        const ownBenchDamage=attackEffect.match(/this attack also does ([0-9]+) damage to each of your benched pok[eé]mon/i);
+        if(ownBenchDamage&&!attackFailed)applyDamageToOwnBench(playerIndex,Number(ownBenchDamage[1]),attack.name);
         // ベンチへの追加ダメージ。ベンチへのダメージには弱点を加算しない。
         const benchDamageEffect=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to[ ]+(1 of your opponent's benched pok[eé]mon|each of your opponent's benched pok[eé]mon|all of your opponent's benched pok[eé]mon)\.?$/i);
         if(benchDamageEffect&&!attackFailed){
@@ -1960,6 +1999,7 @@ function renderBattle() {
         opponent.activeDamage=(opponent.activeDamage||0)+amount;
         if(amount>0&&opponent.retaliationTurn===match.turn){player.activeDamage=(player.activeDamage||0)+(Number(opponent.retaliationDamage)||0);match.log.push("ワザ効果：反撃により自分のバトルポケモンに"+opponent.retaliationDamage+"ダメージ。");}
         player.attackUsedThisTurn=true;
+        if(/sweets relay/i.test(attack.name||"")){player.sweetsRelayUses=(player.sweetsRelayUses||0)+1;player.sweetsRelayUsedThisTurn=true;}
         match.log.push(player.deckName+"："+cardLabel(player.active)+"の「"+attack.name+"」を使用。"+amount+"ダメージ"+(conditionalBonus?"（条件追加 "+conditionalBonus+"）":"")+(weaknessBonus?"（弱点 "+weaknessBonus+" 追加）":"")+"を与えました。");
         const defenderHp=Number(defenderCard?.health??defenderCard?.hp??0);
         if(defenderHp>0&&opponent.activeDamage>=defenderHp){
