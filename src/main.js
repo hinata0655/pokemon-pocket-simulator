@@ -1682,6 +1682,54 @@ function renderBattle() {
           else if((opponent.bench||[]).length)applyDamageToOpponentBench(playerIndex,extra,"one",attack.name);
           else amount+=extra;
         }
+        // 山札からカードを探す効果（該当候補からCPUがランダム選択）。
+        if(!attackFailed){
+          const takeRandomFromDeck=(predicate,destination,label)=>{
+            const candidates=player.deck.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>predicate(x.card));
+            if(!candidates.length){match.log.push("ワザ効果："+label+"：山札に対象カードがありませんでした。");return null;}
+            const chosen=candidates[Math.floor(Math.random()*candidates.length)];
+            player.deck.splice(chosen.index,1);
+            if(destination==="hand")player.hand.push(chosen.id);
+            else if(destination==="bench"&&(player.bench||[]).length<3){player.bench.push(chosen.id);player.benchEnergy.push([]);player.benchDamage.push(0);player.benchStacks.push([]);player.benchEvolvedThisTurn.push(false);player.benchPlayedThisTurn.push(true);player.benchAbilityUsedThisTurn.push(false);}
+            else {player.deck.splice(chosen.index,0,chosen.id);return null;}
+            match.log.push("ワザ効果："+label+"「"+cardLabel(chosen.id)+"」を"+(destination==="hand"?"手札に加えました。":"ベンチに出しました。"));
+            return chosen.id;
+          };
+          if(/put a random pok[eé]mon from your deck into your hand/i.test(attackEffect))takeRandomFromDeck(c=>c?.category==="ポケモン","hand","ポケモンを手札に");
+          if(/put 1 random basic pok[eé]mon from your deck onto your bench/i.test(attackEffect))takeRandomFromDeck(c=>c?.category==="ポケモン"&&/たね|basic/i.test(String(c?.stage||"")),"bench","たねポケモンをベンチに");
+          const supporterSearch=/put a random supporter card from your deck into your hand/i.test(attackEffect);
+          if(supporterSearch)takeRandomFromDeck(c=>c?.category==="サポート","hand","サポートを手札に");
+          const grassSearch=attackEffect.match(/put 1 random \[G\] pok[eé]mon from your deck into your hand/i);
+          if(grassSearch)takeRandomFromDeck(c=>c?.category==="ポケモン"&&/草|grass/i.test(String(c?.element||"")),"hand","草ポケモンを手札に");
+          const weedleSearch=/put 1 random weedle from your deck onto your bench/i.test(attackEffect);
+          if(weedleSearch)takeRandomFromDeck(c=>String(c?.name||"").toLowerCase()==="weedle","bench","ビードルをベンチに");
+          const topOpponent=/discard the top card of your opponent's deck/i.test(attackEffect);
+          if(topOpponent&&opponent.deck.length){const discarded=opponent.deck.shift();opponent.discard.push(discarded);match.log.push("ワザ効果：相手の山札の一番上をトラッシュしました。");}
+          if(/discard the top card of your deck/i.test(attackEffect)&&player.deck.length){const discarded=player.deck.shift();player.discard.push(discarded);match.log.push("ワザ効果：自分の山札の一番上をトラッシュしました。");}
+          if(/discard a card from your hand\. if you can't, this attack does nothing/i.test(attackEffect)){if(player.hand.length){const discarded=player.hand.splice(Math.floor(Math.random()*player.hand.length),1)[0];player.discard.push(discarded);match.log.push("ワザ効果：手札を1枚トラッシュしました。");}else{attackFailed=true;match.log.push("ワザ効果：手札がないためワザは失敗しました。");}}
+          if(/shuffle your hand into your deck\. draw a card for each card in your opponent's hand/i.test(attackEffect)){const count=opponent.hand.length;player.deck.push(...player.hand);player.hand=[];for(let i=player.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[player.deck[i],player.deck[j]]=[player.deck[j],player.deck[i]];}for(let i=0;i<count;i++)drawOne(player);match.log.push("ワザ効果：手札を山札に戻してシャッフルし、相手の手札枚数分引きました。");}
+          // エネルギーゾーンからワザ効果でエネルギーをつける。
+          const energySymbol=attackEffect.match(/take a \[([A-Z])\] energy from your energy zone and attach it to this pok[eé]mon/i);
+          const energyJaSymbol=({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼",C:"無"});
+          if(energySymbol){const type=energyJaSymbol[energySymbol[1]],available=player.energyZone?.available;if(available!==null&&available!==undefined&&(!type||type==="無"||available===type)){player.activeEnergy.push(available);player.energyZone.available=null;match.log.push("ワザ効果："+available+"エネルギーをバトルポケモンにつけました。");}}
+          const benchAttach=attackEffect.match(/take a \[([A-Z])\] energy from your energy zone and attach it to 1 of your benched(?: \[([A-Z])\])? pok[eé]mon/i);
+          if(benchAttach&&player.bench.length&&player.energyZone?.available!==null&&player.energyZone?.available!==undefined){const type=energyJaSymbol[benchAttach[1]],required=energyJaSymbol[benchAttach[2]];const indices=player.bench.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>(!required||x.card?.element===required)&&(!type||type==="無"||player.energyZone.available===type));if(indices.length){const chosen=indices[0].index;player.benchEnergy[chosen].push(player.energyZone.available);match.log.push("ワザ効果："+player.energyZone.available+"エネルギーをベンチの"+cardLabel(player.bench[chosen])+"につけました。");player.energyZone.available=null;}}
+          const selfSleep=/this pok[eé]mon is now asleep/i.test(attackEffect);
+          const selfConfused=/this pok[eé]mon is now confused/i.test(attackEffect);
+          if(selfSleep||selfConfused){const state=ensureConditions(player);if(selfSleep)state.asleep=true;if(selfConfused)state.confused=true;match.log.push("ワザ効果："+cardLabel(player.active)+"に状態異常が発生しました。");}
+          const switchOpponent=/switch out your opponent's active pok[eé]mon to the bench/i.test(attackEffect);
+          if(switchOpponent&&opponent.bench.length){const old={id:opponent.active,energy:opponent.activeEnergy||[],damage:opponent.activeDamage||0,stack:opponent.activeStack||[]};const index=0;opponent.active=opponent.bench.splice(index,1)[0];opponent.activeEnergy=opponent.benchEnergy.splice(index,1)[0]||[];opponent.activeDamage=opponent.benchDamage.splice(index,1)[0]||0;opponent.activeStack=opponent.benchStacks.splice(index,1)[0]||[];opponent.activeConditions=emptyConditions();opponent.bench.push(old.id);opponent.benchEnergy.push(old.energy);opponent.benchDamage.push(old.damage);opponent.benchStacks.push(old.stack);match.log.push("ワザ効果：相手のバトルポケモンをベンチと入れ替えました。");}
+          const ownBenchDamage=attackEffect.match(/this attack also does ([0-9]+) damage to each of your benched pok[eé]mon/i);
+          if(ownBenchDamage){const damage=Number(ownBenchDamage[1]);for(let i=0;i<player.bench.length;i++){player.benchDamage[i]=(player.benchDamage[i]||0)+damage;match.log.push("ワザ効果：自分のベンチ「"+cardLabel(player.bench[i])+"」に"+damage+"ダメージ。");}}
+          const opponentAllDamage=attackEffect.match(/this attack does ([0-9]+) damage to each of your opponent's pok[eé]mon/i);
+          if(opponentAllDamage){const damage=Number(opponentAllDamage[1]);conditionalBonus+=damage;applyDamageToOpponentBench(playerIndex,damage,"all",attack.name);}
+          const ownBenchScale=attackEffect.match(/this attack does ([0-9]+) damage for each of your benched pok[eé]mon/i);
+          if(ownBenchScale)conditionalBonus+=Number(ownBenchScale[1])*(player.bench||[]).length;
+          const randomTargetDamage=attackEffect.match(/1 of your opponent's pok[eé]mon is chosen at random\. do ([0-9]+) damage to it/i);
+          if(randomTargetDamage&&opponent.bench.length)applyDamageToOpponentBench(playerIndex,Number(randomTargetDamage[1]),"one",attack.name);
+          // 両者の場からランダムにエネルギーをトラッシュ。
+          if(/discard a random energy from among the energy attached to all pok[eé]mon \(both yours and your opponent's\)/i.test(attackEffect)){const candidates=[];for(const [side,p] of [[0,player],[1,opponent]]){(p.activeEnergy||[]).forEach((type,index)=>candidates.push({p,side,zone:"active",index,type}));(p.benchEnergy||[]).forEach((arr,bi)=>arr.forEach((type,index)=>candidates.push({p,side,zone:"bench",bi,index,type})));}if(candidates.length){const x=candidates[Math.floor(Math.random()*candidates.length)];if(x.zone==="active")x.p.activeEnergy.splice(x.index,1);else x.p.benchEnergy[x.bi].splice(x.index,1);x.p.discard.push("エネルギー:"+x.type);match.log.push("ワザ効果：場のエネルギーを1個トラッシュしました。");}}
+        }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
