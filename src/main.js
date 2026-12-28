@@ -1850,12 +1850,12 @@ function renderBattle() {
           const opponentHandItem=/discard a random item card from your opponent's hand/i.test(attackEffect);
           if(opponentHandItem){const candidates=opponent.hand.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.category==="グッズ");if(candidates.length){const x=candidates[Math.floor(Math.random()*candidates.length)];opponent.hand.splice(x.index,1);opponent.discard.push(x.id);}}
           const topRandomEvolution=attackEffect.match(/put a random card that evolves from ([^ ]+) from your deck into your hand/i);
-          if(topRandomEvolution){const baseName=topRandomEvolution[1].toLowerCase();takeRandomFromDeck(c=>c?.evolves_from&&String(c.evolves_from).toLowerCase()===baseName,"hand","指定ポケモンから進化するカードを手札に");}
+          if(topRandomEvolution){const baseName=topRandomEvolution[1].toLowerCase(),candidates=player.deck.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.evolves_from&&String(x.card.evolves_from).toLowerCase()===baseName);if(candidates.length){const chosen=candidates[Math.floor(Math.random()*candidates.length)];player.deck.splice(chosen.index,1);player.hand.push(chosen.id);match.log.push("ワザ効果：進化カード「"+cardLabel(chosen.id)+"」を手札に加えました。");}}
         }
         // ポケポケには抵抗力がないため計算しない。弱点が一致した場合のみ+20。
         const weakness=defenderCard?.weakness||"";
         const attackerType=activeCard?.element||"";
-        const weaknessBonus=!player.ignoreWeaknessThisAttack&&weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
+        const weaknessBonus=!player.ignoreWeaknessThisAttack&&opponent.noWeaknessTurn!==match.turn&&weakness&&attackerType&&jaType(weakness)===jaType(attackerType)?20:0;
         let amount=attackFailed?0:rawDamage+conditionalBonus+weaknessBonus;
         if(opponent.preventAttackDamageTurn===match.turn){amount=0;match.log.push("ワザ効果：相手の防御効果によりダメージとワザの効果を防ぎました。");}
         else if(opponent.damageReductionTurn===match.turn&&amount>0){const reduced=Math.min(amount,Number(opponent.damageReduction)||0);amount-=reduced;match.log.push("ワザ効果：受けるダメージを"+reduced+"軽減しました。");}
