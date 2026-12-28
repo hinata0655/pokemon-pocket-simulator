@@ -713,6 +713,34 @@ function renderBattle() {
           match.log.push("カード効果：手札を山札に戻してシャッフルし、"+drawn+"枚引きました。");
           effectHandled=true;
         }
+        // 手札からランダムにカードをトラッシュする効果。
+        const discardOpponentRandom=/^(?:your opponent discards|discard) (?:a|one|1) random card from (?:your opponent's|their) hand\\.?$/i.test(effect);
+        const discardOwnRandom=effect.match(/^discard (?:a|one|1) random card from your hand[.]? (?:then,? )?draw (a|one|two|three|four|five|[0-9]+) cards?\\.?$/i);
+        if(discardOpponentRandom){
+          const target=match.players[1-playerIndex];
+          if(target?.hand?.length){
+            const index=Math.floor(Math.random()*target.hand.length);
+            const [discarded]=target.hand.splice(index,1);
+            target.discard.push(discarded);
+            match.log.push("カード効果：相手の手札からランダムに1枚をトラッシュしました。");
+          }else{
+            match.log.push("カード効果：相手の手札が空のため、トラッシュできませんでした。");
+          }
+          effectHandled=true;
+        }else if(discardOwnRandom){
+          if(player.hand.length){
+            const index=Math.floor(Math.random()*player.hand.length);
+            const [discarded]=player.hand.splice(index,1);
+            player.discard.push(discarded);
+            const count=({a:1,one:1,two:2,three:3,four:4,five:5})[discardOwnRandom[1].toLowerCase()]||Number(discardOwnRandom[1]);
+            let drawn=0;
+            for(let i=0;i<count&&player.deck.length;i++){player.hand.push(player.deck.shift());drawn++;}
+            match.log.push("カード効果：手札1枚をトラッシュし、"+drawn+"枚引きました。");
+          }else{
+            match.log.push("カード効果：手札が空のため、カードをトラッシュできませんでした。");
+          }
+          effectHandled=true;
+        }
         // 山札からポケモン1枚をランダムに手札へ加える、明確なサーチ効果。
         const basicSearch=/^(?:put a random basic pok[eé]mon from your deck into your hand|search your deck for a basic pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?)[.]?$/i.test(effect);
         const pokemonSearch=/^search your deck for a pok[eé]mon and put it into your hand(?:[.] then, shuffle your deck)?[.]?$/i.test(effect);
