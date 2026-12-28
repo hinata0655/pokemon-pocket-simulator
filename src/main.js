@@ -1327,7 +1327,9 @@ function renderBattle() {
         const owner=match.players[ownerIndex],target=match.players[1-ownerIndex];
         if(!owner||!target||amount<=0||!target.bench?.length)return 0;
         let indices=target.bench.map((id,index)=>index);
-        if(targetMode==="one"){
+        if(targetMode==="random"){
+          indices=[indices[Math.floor(Math.random()*indices.length)]];
+        }else if(targetMode==="one"){
           indices.sort((a,b)=>{
             const ca=allCards.find(card=>card.id===target.bench[a]),cb=allCards.find(card=>card.id===target.bench[b]);
             const ra=Math.max(0,Number(ca?.health??ca?.hp??9999)-(target.benchDamage?.[a]||0));
@@ -1617,6 +1619,13 @@ function renderBattle() {
           match.log.push("ワザ条件："+(results.some(value=>value===null)?"未対応の条件を含むため追加ダメージを適用しません。":conditionMet?"すべて成立。追加ダメージ"+conditionDamage[2]+"。":"条件不成立。追加ダメージなし。"));
         }
         // 自分の場のポケモン数に応じた追加ダメージ。
+        const ownBenchCountDamage=attackEffect.match(/^this attack does ([0-9]+) damage for each of your benched(?: \[([A-Z])\])? pok[eé]mon\.?$/i);
+        if(ownBenchCountDamage){
+          const required=ownBenchCountDamage[2]?({G:"草",R:"炎",W:"水",L:"雷",P:"超",F:"闘",D:"悪",M:"鋼"})[ownBenchCountDamage[2]]:null;
+          const count=(player.bench||[]).filter(id=>{const c=allCards.find(x=>x.id===id);return !required||jaType(c?.element)===required;}).length;
+          forcedDamage=Number(ownBenchCountDamage[1])*count;
+          match.log.push("ワザ効果：自分のベンチポケモン数に応じた合計ダメージ"+forcedDamage+"。");
+        }
         const perPokemon=attackEffect.match(/^this attack does[ ]+([0-9]+)[ ]+more damage for each of your pok[eé]mon in play\.?$/i);
         if(perPokemon){
           const bonus=Number(perPokemon[1])*(1+(player.bench||[]).length);
@@ -1755,10 +1764,24 @@ function renderBattle() {
           if(grassSearch)takeRandomFromDeck(c=>c?.category==="ポケモン"&&/草|grass/i.test(String(c?.element||"")),"hand","草ポケモンを手札に");
           const weedleSearch=/put 1 random weedle from your deck onto your bench/i.test(attackEffect);
           if(weedleSearch)takeRandomFromDeck(c=>String(c?.name||"").toLowerCase()==="weedle","bench","ビードルをベンチに");
-          const topOpponent=/discard the top card of your opponent's deck/i.test(attackEffect);
-          if(topOpponent&&opponent.deck.length){const discarded=opponent.deck.shift();opponent.discard.push(discarded);match.log.push("ワザ効果：相手の山札の一番上をトラッシュしました。");}
+          const topOpponent=attackEffect.match(/discard the top ([0-9]+) cards? of your opponent's deck/i);
+          if(topOpponent){const count=Math.min(Number(topOpponent[1]),opponent.deck.length),discarded=opponent.deck.splice(0,count);opponent.discard.push(...discarded);match.log.push("ワザ効果：相手の山札の上から"+count+"枚をトラッシュしました。");}
+          else if(/discard the top card of your opponent's deck/i.test(attackEffect)&&opponent.deck.length){const discarded=opponent.deck.shift();opponent.discard.push(discarded);match.log.push("ワザ効果：相手の山札の一番上をトラッシュしました。");}
           if(/discard the top card of your deck/i.test(attackEffect)&&player.deck.length){const discarded=player.deck.shift();player.discard.push(discarded);match.log.push("ワザ効果：自分の山札の一番上をトラッシュしました。");}
           if(/discard a random card from your opponent's hand/i.test(attackEffect)&&opponent.hand.length){const at=Math.floor(Math.random()*opponent.hand.length),id=opponent.hand.splice(at,1)[0];opponent.discard.push(id);match.log.push("ワザ効果：相手の手札をランダムに1枚トラッシュしました。");}
+          if(/your opponent reveals their hand\. choose a supporter card you find there and discard it/i.test(attackEffect)){
+            const supporter=opponent.hand.map((id,index)=>({id,index,card:allCards.find(c=>c.id===id)})).filter(x=>x.card?.category==="サポート");
+            if(supporter.length){const chosen=supporter[Math.floor(Math.random()*supporter.length)];opponent.hand.splice(chosen.index,1);opponent.discard.push(chosen.id);match.log.push("ワザ効果：相手の手札を公開し、サポート「"+chosen.card.name+"」をトラッシュしました。");}
+            else match.log.push("ワザ効果：相手の手札を公開しましたが、サポートはありませんでした。");
+          }
+          if(/your opponent reveals their hand/i.test(attackEffect)&&!/choose a supporter card/i.test(attackEffect))match.log.push("ワザ効果：相手の手札を公開しました。");
+          const randomChosenDamage=attackEffect.match(/1 of your opponent's pok[eé]mon is chosen at random\. do ([0-9]+) damage to it/i);
+          if(randomChosenDamage){
+            const targets=[{kind:"active"},...(opponent.bench||[]).map((id,index)=>({kind:"bench",index}))];
+            if(targets.length){const chosen=targets[Math.floor(Math.random()*targets.length)],damage=Number(randomChosenDamage[1]);if(chosen.kind==="active"){opponent.activeDamage=(opponent.activeDamage||0)+damage;match.log.push("ワザ効果：相手のバトルポケモンに"+damage+"ダメージ。");}else applyDamageToOpponentBench(playerIndex,damage,"random",attack.name);}
+          }
+          const randomThree=attackEffect.match(/1 of your opponent's pok[eé]mon is chosen at random 3 times\. for each time a pok[eé]mon was chosen, do ([0-9]+) damage to it/i);
+          if(randomThree){for(let n=0;n<3;n++){const targets=[{kind:"active"},...(opponent.bench||[]).map((id,index)=>({kind:"bench",index}))];if(!targets.length)break;const chosen=targets[Math.floor(Math.random()*targets.length)],damage=Number(randomThree[1]);if(chosen.kind==="active")opponent.activeDamage=(opponent.activeDamage||0)+damage;else applyDamageToOpponentBench(playerIndex,damage,"random",attack.name);}}
           const opponentEnergyCoin=/flip a coin\. if heads, discard a random energy from your opponent's active pok[eé]mon/i.test(attackEffect);
           if(opponentEnergyCoin){const heads=Math.random()<0.5;match.log.push("ワザ効果のコイントス："+(heads?"オモテ":"ウラ")+"。");if(heads&&opponent.activeEnergy?.length){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}}
           if(/flip a coin until you get tails\. for each heads, discard a random energy from your opponent's active pok[eé]mon/i.test(attackEffect)){let heads=0;while(heads<30&&Math.random()<0.5)heads++;for(let n=0;n<heads&&opponent.activeEnergy?.length;n++){const at=Math.floor(Math.random()*opponent.activeEnergy.length),removed=opponent.activeEnergy.splice(at,1)[0];opponent.discard.push("エネルギー:"+removed);}match.log.push("ワザ効果：コイントスのオモテ"+heads+"回分、相手のエネルギーをトラッシュしました。")}
@@ -1990,6 +2013,8 @@ function renderBattle() {
         }
         const ownBenchDamage=attackEffect.match(/this attack also does ([0-9]+) damage to each of your benched pok[eé]mon/i);
         if(ownBenchDamage&&!attackFailed)applyDamageToOwnBench(playerIndex,Number(ownBenchDamage[1]),attack.name);
+        const opponentBenchCoinDamage=attackEffect.match(/flip ([0-9]+) coins?\. this attack also does ([0-9]+) damage for each heads to each of your opponent's benched pok[eé]mon/i);
+        if(opponentBenchCoinDamage&&!attackFailed){let heads=0;for(let n=0;n<Number(opponentBenchCoinDamage[1]);n++)if(Math.random()<0.5)heads++;const damage=heads*Number(opponentBenchCoinDamage[2]);if(damage)applyDamageToOpponentBench(playerIndex,damage,"all",attack.name);match.log.push("ワザ効果：ベンチへのコイントスはオモテ"+heads+"回。各ベンチに"+damage+"ダメージ。");}
         // ベンチへの追加ダメージ。ベンチへのダメージには弱点を加算しない。
         const benchDamageEffect=attackEffect.match(/^(?:this attack[ ]+)?(?:also[ ]+)?does[ ]+([0-9]+)[ ]+damage[ ]+to[ ]+(1 of your opponent's benched pok[eé]mon|each of your opponent's benched pok[eé]mon|all of your opponent's benched pok[eé]mon)\.?$/i);
         if(benchDamageEffect&&!attackFailed){
