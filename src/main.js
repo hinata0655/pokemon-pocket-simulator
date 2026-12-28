@@ -820,6 +820,35 @@ function renderBattle() {
           }
           effectHandled=true;
         }
+        // バトル場のポケモンを手札／山札へ戻す効果。進化前カードもまとめ、ベンチから後任を出す。
+        const returnActive=effect.match(/^(?:put|return) (your active pok[eé]mon|your opponent's active pok[eé]mon)(?: and all cards attached to it)? into (your|their) (hand|deck)\\.?$/i);
+        if(returnActive){
+          const isOpponent=/^your opponent/i.test(returnActive[1]);
+          const target=isOpponent?match.players[1-playerIndex]:player;
+          const destination=returnActive[3].toLowerCase();
+          if(target?.bench?.length){
+            const returned=[...(target.activeStack||[]),target.active];
+            const energies=target.activeEnergy||[];
+            if(energies.length)target.discard.push(...energies.map(type=>"エネルギー:"+type));
+            if(destination==="hand")target.hand.push(...returned);
+            else{
+              target.deck.push(...returned);
+              for(let i=target.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[target.deck[i],target.deck[j]]=[target.deck[j],target.deck[i]];}
+            }
+            target.active=target.bench.shift();
+            target.activeEnergy=(target.benchEnergy||[]).shift()||[];
+            target.activeDamage=(target.benchDamage||[]).shift()||0;
+            target.activeStack=(target.benchStacks||[]).shift()||[];
+            target.evolvedThisTurn=(target.benchEvolvedThisTurn||[]).shift()||false;
+            target.activePlayedThisTurn=(target.benchPlayedThisTurn||[]).shift()||false;
+            target.activeAbilityUsedThisTurn=(target.benchAbilityUsedThisTurn||[]).shift()||false;
+            target.activeConditions=emptyConditions();
+            match.log.push("カード効果："+(isOpponent?"相手":"自分")+"のバトル場のポケモン"+returned.length+"枚を"+(destination==="hand"?(isOpponent?"相手の手札":"手札"):(isOpponent?"相手の山札":"山札"))+"に戻し、ベンチから"+cardLabel(target.active)+"をバトル場に出しました。付いていたエネルギーはトラッシュしました。");
+          }else{
+            match.log.push("カード効果：バトル場のポケモンを戻すには、交代するベンチポケモンが必要です。");
+          }
+          effectHandled=true;
+        }
         // ベンチポケモンを手札へ戻す／山札へ戻す効果。進化前カードも一緒に移動する。
         const returnBench=effect.match(/^(?:put|return) (1 of your benched pok[eé]mon|your benched pok[eé]mon|all of your benched pok[eé]mon)(?: and all cards attached to it)? into your (hand|deck)\.?$/i);
         if(returnBench){
