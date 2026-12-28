@@ -611,7 +611,7 @@ function renderBattle() {
         if(/^(ふしぎなアメ|rare candy)$/i.test(String(card.name||"").trim()))return;
         player.hand.splice(handIndex,1);
         if(isSupporter)player.supporterUsedThisTurn=true;
-        let effect=String(card.effect||"").trim().replace(/\[\s*([A-Z])\s*\]/g,"[$1").replace(/\[([A-Z])\s*\]/g,"[$1]");
+        let effect=String(card.effect||"").trim().replace(/\[\s*([A-Z])\s*\]/g,"[$1]");
         match.log.push(player.deckName+"："+card.name+(isSupporter?"（サポート）":"（グッズ）")+"を使用しました。");
         let effectHandled=false;
         // 条件文を評価してから、後続の効果処理へ渡す。
