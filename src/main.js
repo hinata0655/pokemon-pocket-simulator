@@ -611,7 +611,7 @@ function renderBattle() {
         if(/^(ふしぎなアメ|rare candy)$/i.test(String(card.name||"").trim()))return;
         player.hand.splice(handIndex,1);
         if(isSupporter)player.supporterUsedThisTurn=true;
-        let effect=String(card.effect||"").trim();
+        let effect=String(card.effect||"").trim().replace(/\[\s*([A-Z])\s*\]/g,"[$1").replace(/\[([A-Z])\s*\]/g,"[$1]");
         match.log.push(player.deckName+"："+card.name+(isSupporter?"（サポート）":"（グッズ）")+"を使用しました。");
         let effectHandled=false;
         // 条件文を評価してから、後続の効果処理へ渡す。
@@ -658,6 +658,55 @@ function renderBattle() {
               match.log.push("カード効果：条件を満たしていないため、追加効果は発動しませんでした。");
             }
           }
+        }
+        // 実在カードのタイプ指定回復・特殊状態回復効果。
+        const waterEnergyHeal=effect.match(/^heal 40 damage from each of your pok[eé]mon that has any \[W\] energy attached\.?$/i);
+        const healAndClear=effect.match(/^heal (30|10) damage from 1 of your pok[eé]mon, and it recovers from all special conditions\.?$/i);
+        const healActiveRemoveRandom=effect.match(/^heal 10 damage and remove a random special condition from your active pok[eé]mon\.?$/i);
+        const healNamedMiltank=effect.match(/^heal 60 damage from 1 of your miltank, and it recovers from being asleep, paralyzed, and confused\.?$/i);
+        if(waterEnergyHeal){
+          const targets=[{id:player.active,damage:Number(player.activeDamage)||0,energy:player.activeEnergy||[],set:v=>player.activeDamage=v},...(player.bench||[]).map((id,index)=>({id,damage:Number(player.benchDamage?.[index])||0,energy:player.benchEnergy?.[index]||[],set:v=>player.benchDamage[index]=v}))].filter(x=>x.energy.includes("水"));
+          let healed=0;
+          targets.forEach(x=>{const after=Math.max(0,x.damage-40);healed+=x.damage-after;x.set(after);});
+          match.log.push("カード効果：水エネルギーが付いているポケモンのダメージを合計"+healed+"回復しました。");
+          effectHandled=true;
+        }else if(healAndClear){
+          const amount=Number(healAndClear[1]);
+          const targets=[{id:player.active,damage:Number(player.activeDamage)||0,set:v=>player.activeDamage=v,active:true},...(player.bench||[]).map((id,index)=>({id,damage:Number(player.benchDamage?.[index])||0,set:v=>player.benchDamage[index]=v,active:false}))].filter(x=>x.damage>0).sort((a,b)=>b.damage-a.damage);
+          if(targets.length){
+            const target=targets[0],after=Math.max(0,target.damage-amount);
+            target.set(after);
+            if(target.active)player.activeConditions=emptyConditions();
+            match.log.push("カード効果："+cardLabel(target.id)+"のダメージを"+(target.damage-after)+"回復しました。"+(target.active?"特殊状態もすべて回復しました。":""));
+          }else match.log.push("カード効果：回復できるダメージがありませんでした。");
+          effectHandled=true;
+        }else if(healActiveRemoveRandom){
+          const before=Number(player.activeDamage)||0;
+          player.activeDamage=Math.max(0,before-10);
+          const conditions=ensureConditions(player);
+          const present=Object.keys(conditions).filter(key=>conditions[key]);
+          let removed="";
+          if(present.length){const key=present[Math.floor(Math.random()*present.length)];conditions[key]=false;removed=key;}
+          match.log.push("カード効果：バトル場のダメージを"+(before-player.activeDamage)+"回復し、特殊状態"+(removed?"を1つ回復しました。":"はありませんでした。"));
+          effectHandled=true;
+        }else if(healNamedMiltank){
+          const targets=[{id:player.active,damage:Number(player.activeDamage)||0,set:v=>player.activeDamage=v,active:true},...(player.bench||[]).map((id,index)=>({id,damage:Number(player.benchDamage?.[index])||0,set:v=>player.benchDamage[index]=v,active:false}))].filter(x=>String(allCards.find(c=>c.id===x.id)?.name||"").toLowerCase()==="miltank"&&x.damage>0).sort((a,b)=>b.damage-a.damage);
+          if(targets.length){
+            const target=targets[0],after=Math.max(0,target.damage-60);target.set(after);
+            if(target.active){const state=ensureConditions(player);state.asleep=false;state.paralyzed=false;state.confused=false;}
+            match.log.push("カード効果：ミルタンクのダメージを"+(target.damage-after)+"回復しました。"+(target.active?"ねむり・マヒ・こんらんも回復しました。":""));
+          }else match.log.push("カード効果：回復できるミルタンクがいませんでした。");
+          effectHandled=true;
+        }
+        // 実在カードのコイントス連続処理：ウラが出るまで相手のエネルギーをトラッシュ。
+        const repeatedEnergyDiscard=/^flip a coin until you get tails\. for each heads, discard a random energy from your opponent's active pok[eé]mon\.?$/i.test(effect);
+        if(repeatedEnergyDiscard){
+          const target=match.players[1-playerIndex],energies=target.activeEnergy||[];
+          let heads=0,discarded=0,flips=0;
+          while(flips<20&&Math.random()<0.5){heads++;flips++;if(energies.length){const index=Math.floor(Math.random()*energies.length);const [type]=energies.splice(index,1);target.discard.push("エネルギー:"+type);discarded++;}} 
+          if(flips<20)flips++;
+          match.log.push("カード効果：コイントス"+flips+"回（オモテ"+heads+"回）。相手のバトル場からエネルギーを"+discarded+"個トラッシュしました。");
+          effectHandled=true;
         }
         // 条件を満たした場合は、後続の効果文を通常の効果処理へ渡す。
         const drawMatch=effect.match(/^draw[ ]+(a|one|two|three|four|five|[0-9]+)[ ]+cards?\.?$/i);
